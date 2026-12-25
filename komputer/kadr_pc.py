@@ -18,6 +18,7 @@ SKIP = {"connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgra
 CODE = secrets.token_hex(4)  # nowy przy kazdym wlaczeniu, przekazywany w kodzie QR
 EVENTS, COND = [], threading.Condition()
 SEQ, LAST_POLL = 0, 0.0
+SEEN = set()  # urzadzenia, ktore juz sie polaczyly
 
 
 def push_event(e):
@@ -213,6 +214,34 @@ def repair_ffmpeg():
         print(f"Nie udalo sie: {e}")
 
 
+RULE = "Kadr (siec domowa)"
+
+
+def open_firewall():
+    """Windows domyslnie nie wpuszcza telefonu i telewizora. Regula tylko dla portu Kadru i tylko z tej samej sieci."""
+    if os.name != "nt" or not sys.stdin.isatty():
+        return
+    no = DIR / "zapora-nie"
+    if no.exists() or subprocess.run(["netsh", "advfirewall", "firewall", "show", "rule", f"name={RULE}"], capture_output=True).returncode == 0:
+        return
+    print(f"\nZapora Windows moze blokowac telefon i telewizor. Moge dodac regule: tylko port {PORT},")
+    print("tylko urzadzenia z Twojej sieci. Wylacze tez wczesniejsza blokade dla tego Pythona, jesli jest.")
+    if input("Dodac? Windows poprosi o zgode administratora [t/n]: ").strip().lower() not in ("t", "tak", "y"):
+        no.write_text("usun ten plik, zeby program zapytal ponownie")
+        return
+    exes = {sys.executable, os.path.realpath(sys.executable), getattr(sys, "_base_executable", None) or sys.executable}
+    ps = "".join(
+        "Get-NetFirewallApplicationFilter -Program '" + e.replace("'", "''") + "' -ErrorAction SilentlyContinue | Get-NetFirewallRule | "
+        "Where-Object { $_.Direction -eq 'Inbound' -and $_.Action -eq 'Block' } | Disable-NetFirewallRule; " for e in sorted(exes))
+    ps += (f"New-NetFirewallRule -DisplayName '{RULE}' -Direction Inbound -Action Allow -Protocol TCP "
+           f"-LocalPort {PORT} -RemoteAddress LocalSubnet -Profile Any")
+    enc = base64.b64encode(ps.encode("utf-16-le")).decode()
+    subprocess.run(["powershell", "-NoProfile", "-Command",
+                    f"Start-Process powershell -Verb RunAs -Wait -ArgumentList '-NoProfile','-EncodedCommand','{enc}'"])
+    ok = subprocess.run(["netsh", "advfirewall", "firewall", "show", "rule", f"name={RULE}"], capture_output=True).returncode == 0
+    print("Zapora ustawiona." if ok else "Regula nie zostala dodana, telefon moze sie nie polaczyc.")
+
+
 def start_stremio():
     p = find_stremio()
     if not p:
@@ -311,8 +340,19 @@ class H(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(body)
 
+    def pilot_url(self):
+        # adres, pod ktorym otwarto Kadr, na pewno dziala w sieci; zgadujemy tylko dla localhost
+        h = (self.headers.get("Host") or "").split(":")[0]
+        if not re.fullmatch(r"\d+\.\d+\.\d+\.\d+", h) or h.startswith("127."):
+            h = lan_ip()
+        return f"http://{h}:{PORT}/pilot.html?c={CODE}"
+
     def do_GET(self):
         path = self.path.split("?")[0]
+        ip = self.client_address[0]
+        if ip not in SEEN and not ip.startswith("127.") and ip != lan_ip():
+            SEEN.add(ip)
+            note(f"Polaczylo sie urzadzenie {ip}" + (" (pilot w telefonie)" if path == "/pilot.html" else ""))
         if path.startswith("/s/"):
             return self.proxy(self.path[2:])
         if path.startswith("/hlsv2/"):
@@ -326,7 +366,9 @@ class H(BaseHTTPRequestHandler):
             body = json.dumps(wait_events(int(m[1]) if m else -1)).encode()
             return self.plain(200, body, Content_Type="application/json", Cache_Control="no-store")
         if path == "/r/qr.svg":
-            return self.plain(200, qr_svg(f"http://{lan_ip()}:{PORT}/pilot.html?c={CODE}"), Content_Type="image/svg+xml", Cache_Control="no-store")
+            return self.plain(200, qr_svg(self.pilot_url()), Content_Type="image/svg+xml", Cache_Control="no-store")
+        if path == "/r/url":
+            return self.plain(200, self.pilot_url().encode(), Content_Type="text/plain", Cache_Control="no-store")
         if path == "/test":
             return self.plain(200, self_test().encode(), Content_Type="text/plain; charset=utf-8", Cache_Control="no-store")
         n = path[1:]
@@ -417,6 +459,7 @@ def main():
     if not stremio_ok():
         start_stremio()
     repair_ffmpeg()
+    open_firewall()
     print("\n" + "=" * 52 + f"\n  Na telewizorze otworz:  http://{lan_ip()}:{PORT}/\n" + "=" * 52)
     c = base64.urlsafe_b64encode(json.dumps({"server": f"http://{lan_ip()}:{PORT}/s"}).encode()).decode().rstrip("=")
     print(f"  Kafelek przez GitHub Pages, adres do vidaa_sideload.py:\n  {SITE}#c={c}\n")

@@ -178,9 +178,12 @@ function Mine() {
 }
 function qrBox(t, d) {
   const im = new Image(); im.alt = 'Kod QR do pilota w telefonie'; im.style.cssText = 'width:30rem;height:30rem;display:block;border-radius:1rem';
-  if (C.viaPC()) im.src = '/r/qr.svg';
-  const b = h('b', '', t), p = h('div', 'dim', d), tx = h('div', '', b, p); b.style.fontSize = '3.2rem'; tx.style.cssText = 'margin-left:4rem;width:48rem';
-  const o = h('div', '', im, tx); o.style.cssText = 'display:flex;align-items:center'; const w = h('div', '', o); return w;
+  const b = h('b', '', t), p = h('div', 'dim', d), a = h('div'), tx = h('div', '', b, p, a);
+  a.style.cssText = 'margin-top:2rem;font-size:2.2rem;word-break:break-all;white-space:pre-line';
+  im.onerror = () => { im.style.display = 'none'; b.textContent = 'Pilot wymaga nowszego programu'; p.textContent = 'Na komputerze działa stara wersja Kadr.bat. Pobierz nową z github.com/itsnajt/kadr, folder komputer.'; };
+  const fresh = () => { if (!C.viaPC()) return; im.src = '/r/qr.svg?' + Date.now(); C.getText('/r/url', 5000).then((u) => { a.textContent = 'Albo wpisz w telefonie:\n' + u.replace('http://', ''); }, () => {}); };
+  fresh(); b.style.fontSize = '3.2rem'; tx.style.cssText = 'margin-left:4rem;width:48rem';
+  const o = h('div', '', im, tx); o.style.cssText = 'display:flex;align-items:center'; const w = h('div', '', o); w.fresh = fresh; return w;
 }
 function phone() {
   if (!C.viaPC()) { dialog('Telefon jako pilot', 'Działa, gdy Kadr jest otwarty przez komputer. Włącz na nim Kadr.bat i połącz telewizor.', [C.pcBase() ? { t: 'Przejdź na komputer', fn: () => C.hop() } : { t: 'Połącz z komputerem', fn: () => askPC(() => { if (C.pcBase()) C.hop(); }) }, { t: 'Zamknij' }]); return; }
@@ -236,7 +239,7 @@ function Search() {
   const qr = qrBox('Pisz na telefonie', 'Zeskanuj kod aparatem. Telefon musi być w tym samym Wi-Fi.');
   qr.style.cssText = 'position:absolute;left:56rem;top:20rem;display:none'; s.el.firstChild.appendChild(qr);
   const gs = grid.set.bind(grid); grid.set = (a, i) => { const r = gs(a, i); qr.style.display = C.viaPC() && !a.length && kb.v.trim().length < 2 ? '' : 'none'; return r; };
-  s.enter = () => { backdrop(''); grid.set(grid.items, grid.i); };
+  s.enter = () => { backdrop(''); qr.fresh(); grid.set(grid.items, grid.i); };
   s.keep = true;
   return s;
 }
@@ -551,4 +554,6 @@ else {
   if (need()) C.refreshManifests().then(go, go); else go();
   C.importFile().then((ch) => { if (ch) C.refreshManifests().then(again); else setTimeout(() => C.refreshManifests(), 8000); });
 }
+// strona podana przez program na komputerze, ale bez zapisanego (albo ze starym) adresem
 if (C.viaPC()) listen(-1);
+else if (location.protocol === 'http:') C.getText('/r/qr.svg', 4000).then((t) => { if (t.indexOf('<svg') !== 0) return; cfg.server = location.origin + '/s'; C.saveCfg(); listen(-1); if (root && root.enter && !stack.length && !layers.length) root.enter(); }, () => {});
