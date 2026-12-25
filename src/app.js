@@ -86,10 +86,11 @@ function Home() {
     inn.style.transform = T(0, -act * 42.5);
   };
   s.onzone = layout;
+  const base = s.key.bind(s); s.key = (k) => { s.used = true; return base(k); };
   const sync = () => {
     const c = s.cur, z = rows.filter((r) => !r.empty), i = z.indexOf(c);
     rows.forEach((r) => { if (r.empty) r.show(false); });
-    s.zones(z, i < 0 ? 0 : i); layout();
+    s.zones(z, i < 0 || !s.used ? 0 : i); layout();
     if (z.length) s.focus(!railOn && top() === s && !layers.length); 
     if (z.length) $('splash').style.display = 'none';
   };
