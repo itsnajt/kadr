@@ -241,7 +241,14 @@ export function streamUrl(o, ep) {
   return Promise.race([fetch(`${base}/${hash}/create`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json()).catch(() => null), t])
     .then((r) => (r && idx < 0 && r.guessedFileIdx >= 0 ? `${base}/${hash}/${r.guessedFileIdx}` : direct));
 }
-export const transUrl = (u) => `${cfg.server.replace(/\/+$/, '')}/hlsv2/${Math.random().toString(36).slice(2)}/master.m3u8?mediaURL=${encodeURIComponent(u)}&forceTranscoding=1&videoCodecs=h264&audioCodecs=aac&maxAudioChannels=2`;
+// 'a' = tylko dzwiek (obraz bez zmian, lekkie dla komputera), 'v' = wszystko od nowa
+export function transUrl(u, mode) {
+  const can = (c) => { try { return window.MediaSource && MediaSource.isTypeSupported(`video/mp4; codecs="${c}"`); } catch (e) { return false; } };
+  const v = ['h264'].concat(mode === 'a' && can('hvc1.1.6.L150.90') ? ['h265'] : []);
+  return `${cfg.server.replace(/\/+$/, '')}/hlsv2/${Math.random().toString(36).slice(2)}/master.m3u8?mediaURL=${encodeURIComponent(u)}${mode === 'a' ? '' : '&forceTranscoding=1'}${v.map((c) => '&videoCodecs=' + c).join('')}&audioCodecs=aac&maxAudioChannels=2`;
+}
+export const probeAudio = (u) => getJSON(`${cfg.server.replace(/\/+$/, '')}/hlsv2/probe?mediaURL=${encodeURIComponent(u)}`, 30000, true)
+  .then((r) => ((r.streams || []).filter((s) => s.track === 'audio')[0] || {}).codec || '');
 
 // ---------- postep i lista ----------
 export const prog = {

@@ -1,6 +1,6 @@
 import * as C from './core.js';
-import { Virt, Btns, Screen, layer, layers, dialog } from './ui.js';
-const { $, h, ic, clear, T, cfg, prog, hms, toast, clamp } = C;
+import { Virt, Btns, Screen, layer, layers, dialog, TV } from './ui.js';
+const { $, h, ic, clear, T, cfg, db, prog, hms, toast, clamp } = C;
 
 let X = null; // biezace odtwarzanie
 export const playing = () => !!X;
@@ -12,13 +12,13 @@ export function play(o) {
   v.preload = 'auto'; v.autoplay = true; v.setAttribute('playsinline', '');
   const cur = h('span'), dur = h('span'), bi = h('i'), bs = h('s'), bb = h('b'), bar = h('div', 'bar', bs, bi, bb);
   const ti = h('h2', 'wide cut'), ps = h('div', 'ps cut');
-  const x = X = { o, v, subs, root, want: o.pos, bar, cur, dur, bi, bs, bb, ps, off: 0, trans: false, tried: {}, cues: null, ci: 0, sl: [], a: 0 };
+  const x = X = { o, v, subs, root, want: o.pos, bar, cur, dur, bi, bs, bb, ps, off: 0, trans: '', tried: {}, cues: null, ci: 0, sl: [], a: 0 };
   const nx = nextEp();
   x.nx = nx;
   x.btns = new Btns([
     { ic: 'pause', t: 'Pauza', fn: toggle }, nx && { ic: 'next', t: 'Następny odcinek', fn: () => goNext() },
     { ic: 'sub', t: 'Napisy', fn: subPanel }, { ic: 'audio', t: 'Dźwięk', fn: audioPanel }, { ic: 'src', t: 'Źródła', fn: () => { v.pause(); o.sources(); } },
-    { ic: 'fit', t: 'Kadr', fn: fitMode }, cfg.server && { t: 'Konwertuj', fn: () => { x.trans = !x.trans; toast(x.trans ? 'Konwersja przez serwer' : 'Bez konwersji'); load(o.src, now()); } }], '', 176);
+    { ic: 'fit', t: 'Kadr', fn: fitMode }, cfg.server && { t: 'Konwertuj', fn: () => { x.trans = x.trans ? '' : 'v'; toast(x.trans ? 'Konwersja przez komputer' : 'Bez konwersji'); load(o.src, now()); } }], '', 176);
   x.btns.pick = () => { x.a = 1; zone(); };
   ti.textContent = o.it.name; ps.textContent = o.ep ? `${o.ep.season ? 'S' + o.ep.season + ' ' : ''}O${o.ep.episode} · ${o.ep.name}` : o.it.rel;
   x.next = h('div', 'next', h('small', '', 'Następny odcinek'), h('b', 'cl2', nx ? `${nx.episode}. ${nx.name}` : ''), (x.nb = new Btns([{ t: 'Włącz', ic: 'play', fn: () => goNext() }, { t: 'Nie teraz', fn: () => { x.nono = true; hideNext(); } }])).el);
@@ -32,7 +32,7 @@ export function play(o) {
 
   const on = (n, f) => v.addEventListener(n, () => { if (X === x) f(); });
   on('loadedmetadata', () => { if (x.want > 0 && isFinite(v.duration) || x.want > 0 && x.hls) { v.currentTime = x.want; } x.want = 0; clearTimeout(x.dead); tick(); });
-  on('playing', () => { x.good = true; flag('wait', false); flag('paused', false); clearTimeout(x.dead); label(); });
+  on('playing', () => { x.good = true; flag('wait', false); flag('paused', false); clearTimeout(x.dead); label(); listenIn(); });
   on('waiting', () => flag('wait', true)); on('seeking', () => flag('wait', true)); on('seeked', () => { if (v.readyState > 2) flag('wait', false); x.ci = 0; });
   on('canplay', () => flag('wait', false));
   on('pause', () => { if (!v.ended && !x.cls.wait) flag('paused', true); label(); save(); });
@@ -49,6 +49,23 @@ function cls() { X.root.className = Object.keys(X.cls).filter((k) => X.cls[k]).j
 function flag(k, on) { const x = X; if (k === 'wait') { clearTimeout(x.wt); if (on) { x.wt = setTimeout(() => { if (X === x) { x.cls.wait = true; cls(); } }, 350); return; } } if (!!x.cls[k] !== on) { x.cls[k] = on; cls(); } }
 function label() { const x = X, b = x.btns.items[0], t = x.v.paused ? 'Odtwórz' : 'Pauza'; if (b.t !== t) { b.t = t; b.ic = x.v.paused ? 'play' : 'pause'; x.btns.set(x.btns.items); } }
 
+// Przegladarka odtwarza obraz bez dzwieku (AC3, DTS) i nie zglasza bledu, wiec sprawdzamy to sami.
+function listenIn() {
+  const x = X, src = x.o.src; if (x.heard === src.key || x.trans || x.hls || !cfg.server || !x.url) return;
+  x.heard = src.key;
+  setTimeout(() => {
+    if (X !== x || x.o.src !== src || x.trans || x.v.webkitAudioDecodedByteCount !== 0) return; // undefined albo dzwiek jest
+    C.probeAudio(x.url).then((c) => {
+      if (X !== x || x.o.src !== src || x.trans || !c) return;
+      x.codec = c;
+      // telewizor moze dekodowac AC3 sprzetowo poza licznikiem, wiec tam pytamy, chyba ze to juz potwierdzone
+      if (!TV || /^(dts|truehd|mlp)/.test(c) || db.get('mute', []).indexOf(c) >= 0) fixAudio('Ta przeglądarka nie czyta dźwięku ' + c.toUpperCase() + ', konwertuję przez komputer');
+      else if (!db.get('mutehint', 0)) { db.set('mutehint', 1); toast('Nie ma dźwięku? Strzałka w dół, Dźwięk, Napraw dźwięk'); }
+    }, () => {});
+  }, 2500);
+}
+function fixAudio(msg) { const x = X; x.trans = 'a'; toast(msg); load(x.o.src, now()); }
+
 function unload() {
   const x = X; if (x.hls) { try { x.hls.destroy(); } catch (e) { /* ok */ } x.hls = null; }
   x.v.pause(); x.v.removeAttribute('src'); x.v.load();
@@ -61,7 +78,7 @@ function load(src, at) {
     if (X !== x || x.tok !== tok) return;
     x.url = u;
     x.dead = setTimeout(() => { if (X === x && !x.good && x.v.readyState < 1) fail(0); }, src.s.infoHash ? 90000 : 40000);
-    start(x.trans && cfg.server ? C.transUrl(u) : u);
+    start(x.trans && cfg.server ? C.transUrl(u, x.trans) : u);
   });
 }
 function start(u) {
@@ -87,13 +104,13 @@ function fail(code) {
   const x = X; if (!x || x.failing) return;
   const at = now() || x.want, nxt = x.o.list.find((s) => !x.tried[s.key]), n = Object.keys(x.tried).length;
   clearTimeout(x.dead);
-  if (code > 2 && cfg.server && !x.trans && x.url && !x.good) { toast('Telewizor nie czyta tego pliku, konwertuję przez komputer'); x.trans = true; load(x.o.src, at); return; }
-  if (cfg.auto && nxt && n < 4 && !x.good) { toast('Źródło nie działa, próbuję następne'); x.trans = false; load(nxt, at); return; }
+  if (cfg.server && x.url && !x.good && (code > 2 && !x.trans || x.trans === 'a')) { toast('Telewizor nie czyta tego pliku, konwertuję przez komputer'); x.trans = 'v'; load(x.o.src, at); return; }
+  if (cfg.auto && nxt && n < 4 && !x.good) { toast('Źródło nie działa, próbuję następne'); x.trans = ''; load(nxt, at); return; }
   x.failing = true; unload(); flag('wait', false);
   const end = () => { x.failing = false; };
   const L = dialog('Nie udało się odtworzyć', ERR[code] || ERR[4], [
-    nxt && { t: 'Następne źródło', fn: () => { end(); x.trans = false; load(nxt, at); } },
-    cfg.server && !x.trans && x.url && { t: 'Konwertuj przez serwer', fn: () => { end(); x.trans = true; load(x.o.src, at); } },
+    nxt && { t: 'Następne źródło', fn: () => { end(); x.trans = ''; load(nxt, at); } },
+    cfg.server && x.trans !== 'v' && x.url && { t: 'Konwertuj przez serwer', fn: () => { end(); x.trans = 'v'; load(x.o.src, at); } },
     { t: 'Lista źródeł', fn: () => { end(); const s = x.o.sources; stop(); s(); } }, { t: 'Wróć', fn: () => { end(); stop(); } }].filter(Boolean));
   L.back = () => { L.close(); end(); stop(); };
 }
@@ -212,7 +229,7 @@ function cue() {
 }
 function panel(title, build, top) {
   const x = X, s = new Screen(), sub = h('div', 'sub');
-  const v = new Virt({ axis: 'y', w: 86, h: 9, iw: 86, ih: 8, vis: 9.4, lead: 3, ok: (i) => { i.fn(); draw(); },
+  const v = new Virt({ axis: 'y', w: 86, h: 9, iw: 86, ih: 8, vis: 9.4, lead: 3, ok: (i) => { i.fn(); if (x.panel) draw(); },
     make: () => { const e = h('div', 'li'); e.style.cssText = 'width:86rem;height:8rem'; e.b = h('b', 'cut'); e.s = h('small', 'cut'); e.r = h('div', 'r'); e.appendChild(h('div', 'l', e.b, e.s)); e.appendChild(e.r); return e; },
     fill: (e, i) => { e.b.textContent = i.b; e.s.textContent = i.d || ''; e.s.style.display = i.d ? '' : 'none'; clear(e.r); if (i.on) e.r.appendChild(ic('check')); } });
   const draw = (first) => { const l = build(sub); v.set(l, first === true ? Math.max(0, l.findIndex((q) => q.on)) : v.i); };
@@ -239,6 +256,10 @@ function audioPanel() {
     const l = [], a = x.v.audioTracks;
     if (x.hls && x.hls.audioTracks.length) x.hls.audioTracks.forEach((t, i) => l.push({ b: C.langName(t.lang), d: t.name, on: x.hls.audioTrack === i, fn: () => { x.hls.audioTrack = i; } }));
     else for (let i = 0; a && i < a.length; i++) { const k = i; l.push({ b: C.langName(a[i].language), d: a[i].label, on: a[i].enabled, fn: () => { for (let j = 0; j < a.length; j++) a[j].enabled = j === k; } }); }
+    if (cfg.server && x.url && !x.trans) l.push({ b: 'Napraw dźwięk', d: 'Gdy film nie ma dźwięku. Komputer zamieni sam dźwięk, obraz zostanie bez zmian', fn: () => {
+      if (x.codec) { const m = db.get('mute', []); if (m.indexOf(x.codec) < 0) db.set('mute', m.concat(x.codec)); }
+      if (layers.length) layers[layers.length - 1].close(); fixAudio('Naprawiam dźwięk przez komputer');
+    } });
     sub.textContent = l.length ? '' : 'Telewizor nie udostępnia ścieżek dźwiękowych tego pliku.';
     return l;
   });
