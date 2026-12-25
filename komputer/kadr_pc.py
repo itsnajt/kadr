@@ -42,6 +42,23 @@ def wait_events(n):
         return {"n": SEQ, "e": [e for i, e in EVENTS if i > n]}
 
 
+STATE, STATE_SEQ = "{}", 0  # ostatni stan telewizora (JSON), czyta go telefon
+
+
+def set_state(raw):
+    global STATE, STATE_SEQ
+    with COND:
+        STATE, STATE_SEQ = raw, STATE_SEQ + 1
+        COND.notify_all()
+
+
+def wait_state(n):
+    with COND:
+        COND.wait_for(lambda: STATE_SEQ != n, timeout=20)
+        tv = time.time() - LAST_POLL < 25
+        return '{"n":%d,"tv":%s,"s":%s}' % (STATE_SEQ, "true" if tv else "false", STATE)
+
+
 def qr_matrix(text):
     """Kod QR wersja 3-L (do 53 bajtow), maska 0. Tyle wystarcza na adres pilota."""
     data = text.encode()
@@ -365,6 +382,11 @@ class H(BaseHTTPRequestHandler):
             m = re.search(r"[?&]n=(-?\d+)", self.path)
             body = json.dumps(wait_events(int(m[1]) if m else -1)).encode()
             return self.plain(200, body, Content_Type="application/json", Cache_Control="no-store")
+        if path == "/r/state":
+            if not self.code_ok():
+                return self.plain(403)
+            m = re.search(r"[?&]n=(-?\d+)", self.path)
+            return self.plain(200, wait_state(int(m[1]) if m else -1).encode(), Content_Type="application/json", Cache_Control="no-store")
         if path == "/r/qr.svg":
             return self.plain(200, qr_svg(self.pilot_url()), Content_Type="image/svg+xml", Cache_Control="no-store")
         if path == "/r/url":
@@ -381,23 +403,30 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path.startswith("/s/"):
             return self.proxy(self.path[2:])
-        if self.path.startswith("/r/send"):
+        if self.path.startswith(("/r/send", "/r/state")):
             return self.remote()
         self.plain(404)
 
+    def code_ok(self):
+        m = re.search(r"[?&]c=(\w+)", self.path)
+        return bool(m) and secrets.compare_digest(m[1], CODE)
+
     def remote(self):
+        state = self.path.startswith("/r/state")
         n = int(self.headers.get("Content-Length") or 0)
-        if n > 4000:
+        if n > (60000 if state else 4000):
             self.close_connection = True
             return self.plain(413)
         raw = self.rfile.read(n)
-        m = re.search(r"[?&]c=(\w+)", self.path)
-        if not m or not secrets.compare_digest(m[1], CODE):
+        if not self.code_ok():
             return self.plain(403)
         try:
             e = json.loads(raw)
         except ValueError:
             return self.plain(400)
+        if state:
+            set_state(json.dumps(e))
+            return self.plain(204)
         if isinstance(e, dict) and e:
             push_event(e)
         tv = time.time() - LAST_POLL < 25

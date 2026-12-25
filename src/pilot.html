@@ -7,28 +7,45 @@
 @font-face{font-family:A;src:url(archivo-a.woff2) format("woff2");font-weight:400 800;font-stretch:100% 125%}
 @font-face{font-family:A;src:url(archivo-b.woff2) format("woff2");font-weight:400 800;font-stretch:100% 125%;unicode-range:U+0104-0107,U+0118-0119,U+0141-0144,U+015A-015B,U+0179-017C}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
-html,body{height:100%}
-body{background:#0b0b10;color:#f4f4f2;font:500 17px/1.4 A,system-ui,sans-serif;display:flex;flex-direction:column;max-width:460px;margin:0 auto;padding:16px 20px calc(18px + env(safe-area-inset-bottom));-webkit-user-select:none;user-select:none;touch-action:manipulation}
-#st{font-size:15px;color:#a9a9b2;min-height:22px}#st.bad{color:#ffb454}
-form{display:flex;margin:12px 0 0}
-input{flex:1;min-width:0;height:52px;border:0;border-bottom:3px solid #eee600;background:#17171f;color:#fff;font:600 18px A,system-ui,sans-serif;padding:0 14px;border-radius:8px 8px 0 0;-webkit-user-select:text;user-select:text;outline-offset:3px}
-button{font:600 17px A,system-ui,sans-serif;color:#f4f4f2;background:#1b1b24;border:0;border-radius:12px;height:58px;touch-action:none}
-form button{margin-left:10px;padding:0 18px;height:52px;background:#eee600;color:#0b0b10;touch-action:manipulation}
+[hidden]{display:none!important}html{height:100%}
+body{min-height:100%;background:#0b0b10;color:#f4f4f2;font:500 17px/1.4 A,system-ui,sans-serif;display:flex;flex-direction:column;max-width:460px;margin:0 auto;padding:14px 20px calc(16px + env(safe-area-inset-bottom));-webkit-user-select:none;user-select:none;touch-action:manipulation}
+#st{font-size:15px;color:#a9a9b2;min-height:21px}#st.bad{color:#ffb454}
+button,select{font:600 17px A,system-ui,sans-serif;color:#f4f4f2;background:#1b1b24;border:0;border-radius:12px;height:56px;touch-action:manipulation}
+[data-k]{touch-action:none}
 button:active{background:#eee600;color:#0b0b10}
-button:focus-visible{outline:3px solid #eee600;outline-offset:3px}
+button:disabled{opacity:.4}
+:focus-visible{outline:3px solid #eee600;outline-offset:3px}
+.tabs{display:flex;margin:10px 0 4px;border-bottom:2px solid #23232e}
+.tabs button{flex:1;height:46px;background:none;border-radius:0;color:#a9a9b2;margin-bottom:-2px;border-bottom:3px solid transparent}
+.tabs [aria-selected=true]{color:#fff;border-color:#eee600}
+main{flex:1;display:flex;flex-direction:column}main[hidden]{display:none}
+form{display:flex;margin:12px 0 0}
+input[type=search]{flex:1;min-width:0;height:52px;border:0;border-bottom:3px solid #eee600;background:#17171f;color:#fff;font:600 18px A,system-ui,sans-serif;padding:0 14px;border-radius:8px 8px 0 0;-webkit-user-select:text;user-select:text}
+form button{margin-left:10px;padding:0 18px;height:52px;background:#eee600;color:#0b0b10}
 svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2.4;display:block;margin:auto;pointer-events:none}
-#pad{flex:1;display:flex;align-items:center;justify-content:center;min-height:250px;padding:14px 0}
-#ring{position:relative;width:min(74vw,46vh,300px);height:min(74vw,46vh,300px);border-radius:50%;background:#1b1b24;overflow:hidden}
-#ring button{position:absolute;background:none;border-radius:0;padding:0}
+#pad{flex:1;display:flex;align-items:center;justify-content:center;min-height:230px;padding:12px 0}
+#ring{position:relative;width:min(74vw,42vh,300px);height:min(74vw,42vh,300px);border-radius:50%;background:#1b1b24;overflow:hidden}
+#ring button{position:absolute;background:none;border-radius:0;padding:0;height:auto}
 #ring button:active{background:rgba(238,230,0,.9)}
 #ring .u,#ring .d{left:28%;width:44%;height:29%}#ring .u{top:0}#ring .d{bottom:0}
 #ring .l,#ring .r{top:28%;height:44%;width:29%}#ring .l{left:0}#ring .r{right:0}
 #ring .o{left:31%;top:31%;width:38%;height:38%;border-radius:50%;background:#eee600;color:#0b0b10;font-size:22px;font-weight:800}
 #ring .o:active{background:#fff}
-.row{display:flex;margin-top:12px}.row button{flex:1;margin-left:12px}.row button:first-child{margin-left:0}
+.row{display:flex;margin-top:12px;align-items:center}.row>*{flex:1;margin-left:12px;min-width:0}.row>:first-child{margin-left:0}
+h1{font-size:26px;font-weight:800;font-stretch:118%;line-height:1.15;margin-top:18px;overflow-wrap:anywhere}
+.dim{color:#a9a9b2;font-size:15px}
+input[type=range]{width:100%;height:44px;margin:12px 0 0;accent-color:#eee600;touch-action:none}
+.tm{display:flex;justify-content:space-between;font-weight:600;font-size:15px;font-variant-numeric:tabular-nums}
+label,.lb{display:block;font-size:15px;color:#a9a9b2;margin:20px 0 6px}
+select{width:100%;padding:0 14px;-webkit-appearance:none;appearance:none;text-overflow:ellipsis}
+.step{display:flex;align-items:center}.step button{width:84px;flex:none}.step output{flex:1;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+#none{margin:auto 0;text-align:center;padding:40px 10px}
+#big{background:#eee600;color:#0b0b10}
 </style></head><body>
 <div id="st" role="status">Łączę z telewizorem…</div>
-<form id="f"><input id="t" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Wpisz tytuł" aria-label="Wpisz tytuł na telewizorze"><button>Szukaj</button></form>
+<div class="tabs" role="tablist"><button role="tab" id="t1" aria-controls="m1" aria-selected="true">Pilot</button><button role="tab" id="t2" aria-controls="m2" aria-selected="false">Odtwarzanie</button></div>
+<main id="m1" role="tabpanel" aria-labelledby="t1">
+<form id="f"><input id="t" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Wpisz tytuł" aria-label="Tekst na telewizorze"><button>Szukaj</button></form>
 <div id="pad"><div id="ring">
 <button class="u" data-k="up" aria-label="W górę"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg></button>
 <button class="l" data-k="left" aria-label="W lewo"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -37,25 +54,72 @@ svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2.4;displa
 <button class="o" data-k="ok">OK</button></div></div>
 <div class="row"><button data-k="back">Wstecz</button><button data-k="home">Start</button></div>
 <div class="row"><button data-k="rw">−10 s</button><button data-k="pp">Pauza</button><button data-k="ff">+10 s</button></div>
-<div class="row"><button data-k="green">Napisy</button><button data-k="yellow">Dźwięk</button></div>
+</main>
+<main id="m2" role="tabpanel" aria-labelledby="t2" hidden>
+<p id="none" class="dim">Nic teraz nie leci. Włącz film, a pojawi się tu pasek, napisy i dźwięk.</p>
+<div id="pl" hidden>
+<h1 id="ti"></h1><div class="dim" id="ep"></div>
+<input id="bar" type="range" min="0" max="1" value="0" step="1" aria-label="Miejsce w filmie"><div class="tm"><span id="c"></span><span id="d"></span></div>
+<div class="row"><button data-k="rw">−10 s</button><button id="big" data-k="pp">Pauza</button><button data-k="ff">+10 s</button></div>
+<div class="row" id="nr"><button id="nx">Następny odcinek</button></div>
+<label for="sb">Napisy</label><select id="sb"></select>
+<div id="so"><div class="lb">Synchronizacja napisów</div><div class="step"><button data-p='{"off":-0.5}' aria-label="Napisy wcześniej o pół sekundy">−0,5</button><output id="of"></output><button data-p='{"off":0.5}' aria-label="Napisy później o pół sekundy">+0,5</button></div>
+<div class="row"><button data-p='{"off":-0.1}'>−0,1</button><button data-p='{"off":0}'>Wyzeruj</button><button data-p='{"off":0.1}'>+0,1</button></div>
+<div class="lb">Rozmiar napisów</div><div class="step"><button data-p='{"size":-0.1}' aria-label="Mniejsze napisy">A−</button><output id="sz"></output><button data-p='{"size":0.1}' aria-label="Większe napisy">A+</button></div></div>
+<div id="ao"><label for="au">Dźwięk</label><select id="au"></select></div>
+<div class="row" id="fx"><button data-p='{"fix":1}'>Nie ma dźwięku? Napraw</button></div>
+<label for="sl">Zatrzymaj film za</label><select id="sl"><option value="0">Nie zatrzymuj</option><option value="15">15 minut</option><option value="30">30 minut</option><option value="45">45 minut</option><option value="60">1 godzinę</option><option value="90">1,5 godziny</option><option value="120">2 godziny</option></select>
+</div></main>
 <script>
-var c=(/[?&]c=(\w+)/.exec(location.search)||[])[1]||'',st=document.getElementById('st'),t=document.getElementById('t'),chain=Promise.resolve(),pend=0;
-function say(m,b){st.textContent=m;st.className=b?'bad':''}
-function show(r){if(r.status===403){say('Ten kod już nie działa. Zeskanuj nowy z telewizora.',1);return}
- return r.json().then(function(j){j.tv?say('Połączono z telewizorem'):say('Telewizor nie słucha. Otwórz na nim Kadr przez komputer.',1)})}
+var c=(/[?&]c=(\w+)/.exec(location.search)||[])[1]||'',$=function(i){return document.getElementById(i)},st=$('st'),t=$('t'),chain=Promise.resolve(),pend=0,typed=0,P=null,at=0,drag=0,dead=0,sleepSet=0;
+function say(m,b){if(st.textContent!==m)st.textContent=m;st.className=b?'bad':''}
+function tv(on){on?say('Połączono z telewizorem'):say('Telewizor nie słucha. Otwórz na nim Kadr przez komputer.',1)}
+function bad(){dead=1;say('Ten kod już nie działa. Zeskanuj nowy z telewizora.',1)}
 function down(){say('Brak połączenia z komputerem. Czy Kadr.bat jest włączony i telefon jest w tym samym Wi-Fi?',1)}
-function send(o){pend++;chain=chain.then(function(){return fetch('/r/send?c='+c,{method:'POST',body:JSON.stringify(o)}).then(show,down)}).then(function(){pend--})}
-[].forEach.call(document.querySelectorAll('[data-k]'),function(b){
+function send(o){pend++;chain=chain.then(function(){return fetch('/r/send?c='+c,{method:'POST',body:JSON.stringify(o)}).then(function(r){if(r.status===403)return bad();return r.json().then(function(j){tv(j.tv)})},down)}).then(function(){pend--})}
+function each(q,f){[].forEach.call(document.querySelectorAll(q),f)}
+each('[data-k]',function(b){
  var k=b.getAttribute('data-k'),d,i,p=0,rep=/^(up|down|left|right|ff|rw)$/.test(k);
  function off(){clearTimeout(d);clearInterval(i)}
- b.addEventListener('pointerdown',function(e){p=Date.now();off();send({k:k});if(navigator.vibrate)navigator.vibrate(12);
+ b.addEventListener('pointerdown',function(){p=1;off();send({k:k});if(navigator.vibrate)navigator.vibrate(12);
   if(rep)d=setTimeout(function(){i=setInterval(function(){if(pend<2)send({k:k,r:1})},120)},420)});
  ['pointerup','pointercancel','pointerleave'].forEach(function(n){b.addEventListener(n,off)});
  b.addEventListener('click',function(){if(!p)send({k:k});p=0});
  b.addEventListener('contextmenu',function(e){e.preventDefault()});
 });
-var w;t.addEventListener('input',function(){clearTimeout(w);w=setTimeout(function(){send({t:t.value})},200)});
-document.getElementById('f').addEventListener('submit',function(e){e.preventDefault();clearTimeout(w);send({t:t.value});send({go:1});t.blur()});
-function ping(){if(!document.hidden)fetch('/r/send?c='+c,{method:'POST',body:'{}'}).then(show,down)}
-ping();setInterval(ping,5000);document.addEventListener('visibilitychange',ping);
+function cmd(o){send({p:o})}
+each('[data-p]',function(b){b.addEventListener('click',function(){cmd(JSON.parse(b.getAttribute('data-p')));if(navigator.vibrate)navigator.vibrate(12)})});
+$('nx').addEventListener('click',function(){cmd({next:1})});
+$('sb').addEventListener('change',function(){cmd({sub:this.value});this.blur()});
+$('au').addEventListener('change',function(){cmd({aud:+this.value});this.blur()});
+$('sl').addEventListener('change',function(){cmd({sleep:+this.value});sleepSet=Date.now();this.blur()});
+function tab(n){[1,2].forEach(function(i){$('m'+i).hidden=i!==n;$('t'+i).setAttribute('aria-selected',i===n)})}
+$('t1').onclick=function(){tab(1)};$('t2').onclick=function(){tab(2)};
+var w;t.addEventListener('input',function(){typed=Date.now();clearTimeout(w);w=setTimeout(function(){send({t:t.value})},200)});
+$('f').addEventListener('submit',function(e){e.preventDefault();clearTimeout(w);send({t:t.value});send({go:1});t.blur()});
+// pasek
+var bar=$('bar');
+bar.addEventListener('input',function(){drag=Date.now();clock()});
+bar.addEventListener('change',function(){if(P){P.pos=+bar.value;at=Date.now()}cmd({seek:+bar.value});drag=0;clock()});
+function hms(s){s=Math.max(0,Math.floor(s));var h=Math.floor(s/3600),m=Math.floor(s/60)%60,x=s%60;return(h?h+':'+(m<10?'0':''):'')+m+':'+(x<10?'0':'')+x}
+function clock(){if(!P)return;var p=drag?+bar.value:Math.min(P.dur||1e9,P.pos+(P.paused||P.wait?0:(Date.now()-at)/1000));if(!drag)bar.value=p;$('c').textContent=hms(p);$('d').textContent=P.dur?'zostało '+hms(P.dur-p):'na żywo';bar.setAttribute('aria-valuetext',hms(p))}
+setInterval(function(){if(!document.hidden)clock()},500);
+function fill(s,l,v){var k=JSON.stringify(l);if(document.activeElement===s)return;if(s._k!==k){s._k=k;s.textContent='';l.forEach(function(o){var e=document.createElement('option');e.value=o[0];e.textContent=o[1];s.appendChild(e)})}s.value=v}
+function show(s){
+ // tekst w obie strony; nie nadpisujemy tego, co wlasnie piszesz
+ if(typeof s.text==='string'&&!pend&&Date.now()-typed>1200&&t.value!==s.text)t.value=s.text;
+ var was=!!P;P=s.play||null;at=Date.now();$('pl').hidden=!P;$('none').hidden=!!P;
+ each('[data-k=pp]',function(b){b.textContent=P&&P.paused?'Odtwórz':'Pauza'});
+ if(!P)return;
+ if(!was)tab(2);
+ $('ti').textContent=P.title;$('ep').textContent=P.ep;bar.max=P.dur||1;bar.disabled=!P.dur;$('nr').hidden=!P.next;$('nx').textContent='Następny: '+P.next;$('nx').style.cssText='overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 14px';
+ fill($('sb'),[['','Wyłączone']].concat(P.subs),P.sub);$('so').hidden=!P.sub||P.sub[0]==='t';
+ $('of').textContent=(P.off>0?'+':'')+String(P.off).replace('.',',').replace('-','−')+' s';$('sz').textContent=P.size+'%';
+ $('ao').hidden=P.aud.length<2;fill($('au'),P.aud.map(function(n,i){return[String(i),n]}),String(P.audOn));$('fx').hidden=!P.fix;
+ if(Date.now()-sleepSet>3000&&document.activeElement!==$('sl')){var o=$('sl').options[0];if(P.sleep){o.textContent='Nie zatrzymuj (teraz: za '+P.sleep+' min)'}else o.textContent='Nie zatrzymuj';if(!P.sleep)$('sl').value='0'}
+ clock()}
+function watch(n){if(dead)return;if(document.hidden)return void setTimeout(function(){watch(-1)},1000);
+ fetch('/r/state?c='+c+'&n='+n).then(function(r){if(r.status===403)return bad();if(!r.ok)throw 0;return r.json().then(function(j){tv(j.tv);if(j.n!==n)show(j.s);watch(j.n)})}).catch(function(){down();setTimeout(function(){watch(-1)},3000)})}
+function hi(){if(!document.hidden&&!dead)send({hi:1})}
+hi();watch(-1);setInterval(hi,40000);document.addEventListener('visibilitychange',hi);
 </script></body></html>

@@ -1,7 +1,7 @@
 import * as C from './core.js';
 import { Virt, Btns, Keys, Screen, shelf, cardFill, pic, setPic, backdrop, freeBackdrop, layers, layer, dialog, ask, rawType, applyLook, TV } from './ui.js';
 import { scan, ipOf, probe } from './find.js';
-import { play, playerKey, playing } from './player.js';
+import { play, playerKey, playing, remoteState, remoteCmd } from './player.js';
 const { $, h, ic, clear, T, cfg, db, prog, mine, hms, toast } = C;
 
 // ---------- nawigacja ----------
@@ -507,6 +507,9 @@ try { history.pushState(1, ''); addEventListener('popstate', () => { history.pus
 // ---------- pilot w telefonie ----------
 function fromPhone(e) {
   const L = layers[layers.length - 1];
+  hi = Date.now();
+  if (e.hi) { sent = ''; return; }
+  if (e.p) { if (playing()) remoteCmd(e.p); return; }
   if (typeof e.t === 'string') {
     const v = e.t.slice(0, 500);
     if (L) { if (L.scr.kb) L.scr.kb.put(v); return; }
@@ -519,8 +522,23 @@ function fromPhone(e) {
     else if (!L && root.results && !stack.length && !playing()) { root.results(); if (root.cur === root.z[0]) setTimeout(() => { if (root.results && !stack.length) root.results(); }, 1500); }
   } else if (e.k === 'home') { if (!layers.length && !playing()) openNav(0); } else if (e.k) key(e.k, !!e.r);
 }
+// Stan dla telefonu. Wysylamy tylko, gdy ktos trzyma pilota i cos sie zmienilo.
+let hi = 0, code = '', sent = '', sentAt = 0, sentPos = 0, busyS = false;
+function pushState() {
+  const t = Date.now(); if (!code || code === '-' || busyS || t - hi > 100000) return;
+  const L = layers[layers.length - 1], kb = L ? L.scr.kb : !playing() && !stack.length && root && root.kb;
+  const s = { text: kb ? kb.v : null, play: playing() ? remoteState() : null }, p = s.play, pos = p ? p.pos : 0;
+  if (p) p.pos = 0;
+  const sig = JSON.stringify(s), run = p && !p.paused && !p.wait ? (t - sentAt) / 1000 : 0;
+  if (sig === sent && Math.abs(pos - sentPos - run) < 2 && t - sentAt < 20000) return;
+  if (p) p.pos = pos;
+  busyS = true; sent = sig; sentAt = t; sentPos = pos;
+  const done = () => { busyS = false; };
+  fetch('/r/state?c=' + code, { method: 'POST', body: JSON.stringify(s) }).then(done, () => { done(); sent = ''; });
+}
 function listen(n) {
-  C.getText('/r/poll?n=' + n, 40000).then((t) => { const r = JSON.parse(t); r.e.forEach((e) => { try { fromPhone(e); } catch (x) { setTimeout(() => { throw x; }); } }); listen(r.n); }, () => setTimeout(() => listen(-1), 4000));
+  if (!code) { code = '-'; C.getText('/r/url', 5000).then((u) => { code = (/c=(\w+)/.exec(u) || [])[1] || ''; if (code) setInterval(pushState, 400); }, () => { code = ''; }); }
+  C.getText('/r/poll?n=' + n, 40000).then((t) => { const r = JSON.parse(t); r.e.forEach((e) => { try { fromPhone(e); } catch (x) { setTimeout(() => { throw x; }); } }); listen(r.n); }, () => setTimeout(() => { if (code && code !== '-') C.getText('/r/url', 5000).then((u) => { code = (/c=(\w+)/.exec(u) || [])[1] || code; }, () => {}); listen(-1); }, 4000));
 }
 
 // ---------- rozruch ----------

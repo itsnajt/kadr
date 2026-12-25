@@ -2,6 +2,7 @@ import * as C from './core.js';
 import { Virt, Btns, Screen, layer, layers, dialog, TV } from './ui.js';
 const { $, h, ic, clear, T, cfg, db, prog, hms, toast, clamp } = C;
 
+let sid = 0, sleepAt = 0;
 let X = null; // biezace odtwarzanie
 export const playing = () => !!X;
 
@@ -146,6 +147,7 @@ function goNext() {
 // ---------- pasek i czas ----------
 function tick() {
   const x = X; if (!x) return;
+  if (sleepAt && Date.now() > sleepAt) { sleepAt = 0; if (!x.v.paused) { x.nono = true; x.v.pause(); toast('Minął czas wyłącznika, film zatrzymany'); } }
   const d = len(), p = now();
   if (x.cls.ui) {
     x.cur.textContent = hms(p); x.dur.textContent = d ? hms(d) + '  (do końca ' + hms(d - p) + ')' : 'na żywo';
@@ -191,12 +193,40 @@ export function playerKey(k) {
 }
 
 // ---------- napisy ----------
+// stan i polecenia dla pilota w telefonie
+export function remoteState() {
+  const x = X, v = x.v, tt = v.textTracks, a = v.audioTracks, subs = [], aud = [];
+  for (let i = 0; tt && i < tt.length; i++) subs.push(['t' + i, C.langName(tt[i].language) + ' (w pliku)']);
+  x.sl.slice(0, 40).forEach((q) => subs.push([q.id, C.langName(q.lang) + ' · ' + String(q.n).slice(0, 60)]));
+  let on = -1;
+  if (x.hls && x.hls.audioTracks.length) { x.hls.audioTracks.forEach((t) => aud.push(C.langName(t.lang) + (t.name ? ' · ' + t.name : ''))); on = x.hls.audioTrack; } else for (let i = 0; a && i < a.length; i++) { aud.push(C.langName(a[i].language) + (a[i].label ? ' · ' + a[i].label : '')); if (a[i].enabled) on = i; }
+  const e = x.o.ep;
+  return { title: x.o.it.name, ep: e ? `${e.season ? 'S' + e.season + ' ' : ''}O${e.episode} · ${e.name}` : '', pos: Math.round(now() * 10) / 10, dur: Math.round(len()), paused: v.paused, wait: !!x.cls.wait,
+    subs, sub: x.sub ? (x.sub.track != null ? 't' + x.sub.track : x.sub.id) : '', off: x.off, size: Math.round(cfg.size * 100), aud, audOn: on, fix: !!(cfg.server && x.url && !x.trans), next: x.nx ? x.nx.name : '', sleep: sleepAt ? Math.max(1, Math.round((sleepAt - Date.now()) / 60000)) : 0 };
+}
+export function remoteCmd(e) {
+  const x = X; if (!x) return;
+  if (typeof e.seek === 'number' && len()) { clearTimeout(x.st); seekTo(e.seek); wake(); }
+  if (typeof e.off === 'number') x.off = e.off ? clamp(Math.round((x.off + e.off) * 10) / 10, -60, 60) : 0;
+  if (typeof e.size === 'number') { cfg.size = clamp(Math.round((cfg.size + e.size) * 100) / 100, 0.6, 2); C.saveCfg(); x.subs.style.fontSize = 5 * cfg.size + 'rem'; }
+  if (typeof e.sub === 'string') { x.touched = true; const t = /^t(\d+)$/.exec(e.sub), q = x.sl.filter((y) => y.id === e.sub)[0]; useSub(t ? { track: +t[1] } : q || null); }
+  if (typeof e.aud === 'number') { const a = x.v.audioTracks; if (x.hls && x.hls.audioTracks.length) x.hls.audioTrack = e.aud; else for (let i = 0; a && i < a.length; i++) a[i].enabled = i === e.aud; }
+  if (e.fix && cfg.server && x.url && !x.trans) repairAudio();
+  if (e.next && x.nx) goNext();
+  if (typeof e.sleep === 'number') sleepAt = e.sleep > 0 ? Date.now() + Math.min(e.sleep, 600) * 60000 : 0;
+  if (x.panel) x.panel();
+}
+function repairAudio() {
+  const x = X; if (x.codec) { const m = db.get('mute', []); if (m.indexOf(x.codec) < 0) db.set('mute', m.concat(x.codec)); }
+  fixAudio('Naprawiam dźwięk przez komputer');
+}
+
 const words = (s) => String(s || '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1);
 function findSubs() {
   const x = X, o = x.o, id = o.ep ? o.ep.id : o.it.id, type = o.it.type === 'movie' ? 'movie' : 'series';
   const add = (list, a) => {
     if (X !== x) return;
-    list.forEach((s) => { if (s && s.url && s.lang != null) x.sl.push({ url: s.url, lang: C.lang3(s.lang), n: C.txt(s.movieReleaseName || s.subtitleFileName || s.title || a), fps: s.fpsMilli ? s.fpsMilli / 1000 : 0 }); });
+    list.forEach((s) => { if (s && s.url && s.lang != null) x.sl.push({ id: 's' + (++sid), url: s.url, lang: C.lang3(s.lang), n: C.txt(s.movieReleaseName || s.subtitleFileName || s.title || a), fps: s.fpsMilli ? s.fpsMilli / 1000 : 0 }); });
     const w = {}; words(o.src.file).forEach((q) => { w[q] = 1; });
     x.sl.forEach((s, i) => { let c = 0; const ws = words(s.n); ws.forEach((q) => { if (w[q]) c++; }); s.k = (s.lang === cfg.sub ? 1e6 : s.lang === 'pol' ? 5e5 : s.lang === 'eng' ? 1e5 : 0) + c * 10 - Math.abs(ws.length - c) - i / 1000; });
     x.sl.sort((p, q) => q.k - p.k);
@@ -257,8 +287,7 @@ function audioPanel() {
     if (x.hls && x.hls.audioTracks.length) x.hls.audioTracks.forEach((t, i) => l.push({ b: C.langName(t.lang), d: t.name, on: x.hls.audioTrack === i, fn: () => { x.hls.audioTrack = i; } }));
     else for (let i = 0; a && i < a.length; i++) { const k = i; l.push({ b: C.langName(a[i].language), d: a[i].label, on: a[i].enabled, fn: () => { for (let j = 0; j < a.length; j++) a[j].enabled = j === k; } }); }
     if (cfg.server && x.url && !x.trans) l.push({ b: 'Napraw dźwięk', d: 'Gdy film nie ma dźwięku. Komputer zamieni sam dźwięk, obraz zostanie bez zmian', fn: () => {
-      if (x.codec) { const m = db.get('mute', []); if (m.indexOf(x.codec) < 0) db.set('mute', m.concat(x.codec)); }
-      if (layers.length) layers[layers.length - 1].close(); fixAudio('Naprawiam dźwięk przez komputer');
+      if (layers.length) layers[layers.length - 1].close(); repairAudio();
     } });
     sub.textContent = l.length ? '' : 'Telewizor nie udostępnia ścieżek dźwiękowych tego pliku.';
     return l;
