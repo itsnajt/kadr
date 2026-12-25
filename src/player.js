@@ -82,16 +82,17 @@ let libP;
 function lib() {
   return libP || (libP = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'hls.min.js'; s.onload = () => ok(window.Hls); s.onerror = () => { libP = null; no(); }; document.head.appendChild(s); }));
 }
-const ERR = { 0: 'Źródło nie odpowiada.', 2: 'Połączenie ze źródłem zostało przerwane.', 3: 'Telewizor nie radzi sobie z tym plikiem (kodek wideo lub dźwięku).', 4: 'Telewizor nie obsługuje tego formatu albo link już nie działa.' };
+const ERR = { 0: 'Źródło nie odpowiada. Przy torrencie zwykle znaczy to, że nikt go teraz nie udostępnia albo Stremio na komputerze nie działa.', 2: 'Połączenie ze źródłem zostało przerwane.', 3: 'Telewizor nie radzi sobie z tym plikiem (kodek wideo lub dźwięku).', 4: 'Telewizor nie obsługuje tego formatu albo link już nie działa.' };
 function fail(code) {
   const x = X; if (!x || x.failing) return;
   const at = now() || x.want, nxt = x.o.list.find((s) => !x.tried[s.key]), n = Object.keys(x.tried).length;
   clearTimeout(x.dead);
-  if (cfg.auto && nxt && n < 4 && !x.good) { toast('Źródło nie działa, próbuję następne'); load(nxt, at); return; }
+  if (code > 2 && cfg.server && !x.trans && x.url && !x.good) { toast('Telewizor nie czyta tego pliku, konwertuję przez komputer'); x.trans = true; load(x.o.src, at); return; }
+  if (cfg.auto && nxt && n < 4 && !x.good) { toast('Źródło nie działa, próbuję następne'); x.trans = false; load(nxt, at); return; }
   x.failing = true; unload(); flag('wait', false);
   const end = () => { x.failing = false; };
   const L = dialog('Nie udało się odtworzyć', ERR[code] || ERR[4], [
-    nxt && { t: 'Następne źródło', fn: () => { end(); load(nxt, at); } },
+    nxt && { t: 'Następne źródło', fn: () => { end(); x.trans = false; load(nxt, at); } },
     cfg.server && !x.trans && x.url && { t: 'Konwertuj przez serwer', fn: () => { end(); x.trans = true; load(x.o.src, at); } },
     { t: 'Lista źródeł', fn: () => { end(); const s = x.o.sources; stop(); s(); } }, { t: 'Wróć', fn: () => { end(); stop(); } }].filter(Boolean));
   L.back = () => { L.close(); end(); stop(); };
