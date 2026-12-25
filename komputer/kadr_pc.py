@@ -257,6 +257,8 @@ def main():
     if not stremio_ok():
         start_stremio()
     print("\n" + "=" * 52 + f"\n  Na telewizorze otworz:  http://{lan_ip()}:{PORT}/\n" + "=" * 52)
+    c = base64.urlsafe_b64encode(json.dumps({"server": f"http://{lan_ip()}:{PORT}/s"}).encode()).decode().rstrip("=")
+    print(f"  Kafelek przez GitHub Pages, adres do vidaa_sideload.py:\n  {SITE}#c={c}\n")
     print(f"  Test polaczenia:        http://localhost:{PORT}/test\n  Zostaw to okno otwarte podczas ogladania. Ctrl+C konczy.\n", flush=True)
     threading.Thread(target=watch, daemon=True).start()
     try:

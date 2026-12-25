@@ -342,7 +342,8 @@ export function Sources(it, ep, vids, o) {
     ok: (x) => run(x) });
   const go = v.go.bind(v); v.go = (i) => { moved = true; return go(i); };
   const run = (x) => {
-    if (!x.ok) { if (x.why === 'wymaga serwera strumieni') dialog('To źródło to torrent', 'Przeglądarka telewizora nie pobiera torrentów. Uruchom Stremio Service albo serwer Stremio na komputerze w tej samej sieci i wpisz jego adres w Ustawieniach.', [{ t: 'Rozumiem' }]); else toast('Tego źródła nie da się odtworzyć w tej aplikacji'); return; }
+    if (!x.ok) { if (x.why === 'wymaga serwera strumieni') dialog('To źródło to torrent', 'Telewizor sam nie pobierze torrenta. Włącz na komputerze Kadr.bat i połącz z nim telewizor.', [{ t: 'Połącz z komputerem', fn: () => askPC(() => { L.close(); if (C.pcBase()) C.hop(it); }) }, { t: 'Wróć' }]); else toast('Tego źródła nie da się odtworzyć w tej aplikacji'); return; }
+    if (!x.s.url && C.pcBase()) { dialog('Ten film pójdzie przez komputer', 'Kadr przejdzie na Twój komputer i otworzy ten sam tytuł. Na komputerze musi być włączony Kadr.bat.', [{ t: 'Przejdź', ic: 'play', fn: () => C.hop(it) }, { t: 'Wróć' }]); return; }
     done = true; stop(); L.close();
     launch(it, ep, vids, x, all.filter((y) => y.ok), o);
   };
@@ -386,6 +387,12 @@ function addAddon(then) {
     C.loadManifest(u).then((m) => { if (cfg.addons.indexOf(u) < 0) cfg.addons.push(u); C.saveCfg(); toast('Dodano: ' + m.name); if (then) then(); }, (e) => dialog('Nie udało się dodać dodatku', `${e.message}.\n${u}`, [{ t: 'Popraw adres', fn: () => addAddon(then) }, { t: 'Zamknij' }]));
   });
 }
+function askPC(then) {
+  ask('Adres komputera', 'Adres IP z okna Kadr.bat, np. 192.168.1.10. Zostaw puste, żeby wyłączyć.', cfg.server.replace(/^http:\/\/([\d.]+):8080\/s$/, '$1') || '192.168.', (u) => {
+    cfg.server = u === '192.168.' ? '' : C.cleanServer(u); C.saveCfg(); if (then) then();
+    if (cfg.server && !C.pcBase()) C.getJSON(cfg.server + '/settings', 5000, true).then(() => toast('Komputer odpowiada'), () => toast('Zapisano, ale komputer nie odpowiada'));
+  });
+}
 const COL = [['#eee600', 'Żółty'], ['#ff9f0a', 'Pomarańczowy'], ['#ff6b5e', 'Koralowy'], ['#30d158', 'Zielony'], ['#64d2ff', 'Błękitny'], ['#f4f4f2', 'Biały']];
 function Settings() {
   const s = new Screen(); s.el.appendChild(h('div', 'pg', h('h1', 'wide', 'Ustawienia')));
@@ -400,7 +407,8 @@ function Settings() {
     const l = [{ b: 'Dodatki', head: 1 }];
     C.addons().filter((a) => !a.sys).forEach((a) => l.push({ b: a.name, d: a.url.replace(/^https?:\/\//, '').split('/')[0], r: 'Usuń', fn: () => dialog('Usunąć dodatek?', a.name, [{ t: 'Zostaw' }, { t: 'Usuń', fn: () => { cfg.addons = cfg.addons.filter((u) => u !== a.url); C.saveCfg(); draw(); } }]) }));
     l.push({ b: 'Dodaj dodatek', d: 'Dodatki Stremio podają źródła filmów, napisy i katalogi', r: '+', fn: () => addAddon(draw) });
-    l.push({ b: 'Serwer strumieni', d: 'Potrzebny do torrentów i konwersji, np. http://192.168.1.10:11470', r: cfg.server ? cfg.server.replace(/^https?:\/\//, '') : 'Brak', fn: () => ask('Serwer strumieni', 'Adres serwera Stremio w Twojej sieci. Zostaw puste, żeby wyłączyć.', cfg.server || 'http://192.168.1.', (u) => { if (u === 'http://192.168.1.') u = ''; cfg.server = u.replace(/\/+$/, ''); C.saveCfg(); draw(); if (u) C.getJSON(cfg.server + '/settings', 5000, true).then(() => toast('Serwer odpowiada'), () => toast('Zapisano, ale nie potwierdziłem połączenia. Sprawdź odtwarzaniem torrenta.')); }) });
+    l.push({ b: 'Komputer', d: 'Pobiera torrenty i konwertuje pliki. Włącz na nim Kadr.bat i wpisz adres IP z okna', r: cfg.server ? cfg.server.replace(/^https?:\/\//, '').replace(/\/s$/, '') : 'Brak', fn: () => askPC(draw) });
+    if (C.pcBase()) l.push({ b: 'Przejdź na komputer', d: 'Potrzebne do oglądania torrentów', r: 'Otwórz', fn: () => C.hop() });
     l.push({ b: 'Klucz TMDB', d: 'Opcjonalny: polskie opisy i zdjęcia obsady', r: cfg.tmdb ? 'Ustawiony' : 'Brak', fn: () => ask('Klucz API TMDB', 'Darmowy klucz (v3) z themoviedb.org. Zostaw puste, żeby wyłączyć.', cfg.tmdb, (u) => { cfg.tmdb = u; C.saveCfg(); draw(); }) });
     l.push({ b: 'Odtwarzanie', head: 1 },
       row('Preferowana jakość', 'Te źródła są na górze listy', 'res', [['2160', '4K'], ['1080', '1080p'], ['720', '720p']]),
@@ -468,7 +476,12 @@ addEventListener('resize', fit); fit();
 const tick = () => { const d = new Date(), m = d.getMinutes(); $('clock').textContent = d.getHours() + ':' + (m < 10 ? '0' : '') + m; setTimeout(tick, 60500 - d.getSeconds() * 1000); };
 C.importLink(); applyLook(); buildRail(); tick();
 const need = () => cfg.addons.some((u) => !db.get('man', {})[u]);
-const go = () => openNav(0);
+const go = () => {
+  openNav(0);
+  const it = C.openedItem();
+  if (it) push(Detail(it));
+  else if (C.pcBase()) dialog('Połączyć z komputerem?', 'Torrenty działają tylko przez komputer z włączonym Kadr.bat.', [{ t: 'Połącz', ic: 'play', fn: () => C.hop() }, { t: 'Bez komputera' }]);
+};
 const again = () => { if (root === kept[0] && !stack.length && !playing() && !layers.length) root.enter(); };
 if (db.get('file') == null) C.importFile().then(() => (need() ? C.refreshManifests() : 0)).then(go, go);
 else {

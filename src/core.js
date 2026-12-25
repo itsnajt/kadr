@@ -55,10 +55,27 @@ export const saveCfg = () => db.set('cfg', cfg);
 // konfiguracja przekazana w linku (#c=...), importowana raz na dany link
 const b64 = (s) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64 = (s) => decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/'))));
-export function shareLink() {
+export function cfgHash() {
   const o = {};
   for (const k in DEF) if (JSON.stringify(cfg[k]) !== JSON.stringify(DEF[k])) o[k] = cfg[k];
-  return location.href.split('#')[0] + '#c=' + b64(JSON.stringify(o));
+  return '#c=' + b64(JSON.stringify(o));
+}
+export const shareLink = () => location.href.split('#')[0] + cfgHash();
+// Strona https nie moze czytac z komputera po http, ale moze na niego przejsc.
+export const pcBase = () => { const m = /^(http:\/\/[^/]+)\/s$/.exec(cfg.server); return location.protocol === 'https:' && m ? m[1] : ''; };
+export function hop(it) {
+  const o = it && { id: it.id, type: it.type, name: it.name, poster: it.poster, bg: it.bg, logo: it.logo, desc: it.desc, rel: it.rel, rt: it.rt, gen: it.gen, rate: it.rate };
+  location.href = pcBase() + '/index.html' + cfgHash() + (o ? '&o=' + b64(JSON.stringify(o)) : '');
+}
+export function openedItem() {
+  const m = /&o=([\w-]+)/.exec(location.hash);
+  if (!m) return null;
+  try { const o = JSON.parse(unb64(m[1])); try { history.replaceState(history.state, '', location.href.split('#')[0]); } catch (e) { /* ok */ } return o && o.id && o.type && o.name ? o : null; } catch (e) { return null; }
+}
+export function cleanServer(u) {
+  u = u.trim().replace(/\/+$/, '');
+  if (/^(http:\/\/)?\d+\.\d+\.\d+\.\d+(:8080)?$/.test(u)) return 'http://' + u.replace(/^http:\/\//, '').replace(/:8080$/, '') + ':8080/s';
+  return u && !/^https?:\/\//.test(u) ? 'http://' + u : u;
 }
 export function importLink() {
   const m = /[#&]c=([\w-]+)/.exec(location.hash);
