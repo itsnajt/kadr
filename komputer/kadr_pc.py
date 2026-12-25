@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Kadr na komputerze: udostepnia strone w sieci domowej i laczy ja ze Stremio.
 Tylko biblioteka standardowa. Uruchom: python kadr_pc.py  (Ctrl+C konczy)"""
-import base64, glob, http.client, json, os, re, secrets, shutil, socket, subprocess, sys, threading, time, urllib.parse, urllib.request
+import base64, glob, hashlib, http.client, json, os, re, secrets, shutil, socket, subprocess, sys, threading, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -168,6 +168,51 @@ def install_stremio():
     subprocess.run(["winget", "install", "-e", "--id", "Stremio.StremioService", "--source", "winget"])
 
 
+# Paczka Stremio Service 0.1.22 na Windows nie zawiera bibliotek, bez ktorych jej ffmpeg i ffprobe
+# nie startuja (konwersja konczy sie kodem 500). Te same pliki sa w oficjalnym repozytorium Stremio.
+FF_URL = "https://raw.githubusercontent.com/Stremio/stremio-service/1891799734acba88904f9f62cb8ca491873b36fb/resources/bin/windows/"
+FFPROBE = "b6d63e805aaf9a07008b7ef88cfeee3e910410cbb1af216d965096d90181ce5f"
+FF_DLL = {
+    "avcodec-58.dll": "be1443a4e7adfee366612175bf24f37c82694da058bdd3926cec3b07f5772076",
+    "avdevice-58.dll": "7a5a43715acb6272df237a6212fd92dec66469c9afda1fd120315d28e690e52a",
+    "avfilter-7.dll": "28f08919868802f792d2ba7e35b352fcd2d835142820a8b73fe6ca870ec32116",
+    "avformat-58.dll": "55d3d2e5e7d47adb799fd05f9732124475a56f4281fcb6b594b80eb555a1ec2c",
+    "avutil-56.dll": "ed5204555abfbf6a46360037da9cd8b8900bad595267047094dc683eb383efe9",
+    "postproc-55.dll": "82c64ba1678d261eea3689ecdcf3889bd3875401a0d850167858bfc4e2771ee9",
+    "swresample-3.dll": "d826aff5851ec89fa3a8cfee2fa2fbe016c44663cc8ff7288d6c1bf20fd2af70",
+    "swscale-5.dll": "1af16094c5b2249bdade328e38fa8b4437eef2dfd13525765d5d222cd822ca6f",
+}
+
+
+def repair_ffmpeg():
+    """Doklada brakujace biblioteki obok ffmpeg.exe. Kazdy plik jest sprawdzany suma kontrolna."""
+    exe = find_stremio() if os.name == "nt" else None
+    if not exe:
+        return
+    d = Path(exe).parent
+    probe = d / "ffprobe.exe"
+    missing = [n for n in FF_DLL if not (d / n).is_file()]
+    if not missing or not probe.is_file() or hashlib.sha256(probe.read_bytes()).hexdigest() != FFPROBE:
+        return
+    print("\nW tej wersji Stremio brakuje plikow do konwersji filmow (znany blad paczki 0.1.22).")
+    if not sys.stdin.isatty() or input("Dolozyc je z oficjalnego repozytorium Stremio, ok. 61 MB? [t/n]: ").strip().lower() not in ("t", "tak", "y"):
+        return
+    try:
+        for i, n in enumerate(missing, 1):
+            print(f"  {i}/{len(missing)} {n}", flush=True)
+            with urllib.request.urlopen(FF_URL + n, timeout=60) as r:
+                data = r.read()
+            if hashlib.sha256(data).hexdigest() != FF_DLL[n]:
+                print("  Plik ma zla sume kontrolna, przerywam.")
+                return
+            tmp = d / (n + ".tmp")
+            tmp.write_bytes(data)
+            tmp.replace(d / n)
+        print("Gotowe, konwersja powinna juz dzialac.")
+    except OSError as e:
+        print(f"Nie udalo sie: {e}")
+
+
 def start_stremio():
     p = find_stremio()
     if not p:
@@ -234,7 +279,7 @@ def self_test():
     def probe():
         u = urllib.parse.quote(f"http://127.0.0.1:{STREMIO[1]}/{h}/0", safe="")
         st, b = call("GET", "/hlsv2/probe?mediaURL=" + u, timeout=60)
-        return st == 200, f"kod {st}"
+        return st == 200, f"kod {st}" + ("" if st == 200 else ", " + b.decode("utf-8", "replace")[:200].replace("\n", " "))
 
     if step("Stremio", settings) and step("Torrent", create) and step("Pobieranie", data):
         step("Konwersja", probe)
@@ -371,6 +416,7 @@ def main():
         sys.exit(f"Port {PORT} jest zajety. Zamknij drugi egzemplarz programu.")
     if not stremio_ok():
         start_stremio()
+    repair_ffmpeg()
     print("\n" + "=" * 52 + f"\n  Na telewizorze otworz:  http://{lan_ip()}:{PORT}/\n" + "=" * 52)
     c = base64.urlsafe_b64encode(json.dumps({"server": f"http://{lan_ip()}:{PORT}/s"}).encode()).decode().rstrip("=")
     print(f"  Kafelek przez GitHub Pages, adres do vidaa_sideload.py:\n  {SITE}#c={c}\n")
