@@ -1,4 +1,6 @@
 {
   "addons": [
+    "https://torrentio.strem.fun/manifest.json",
+    "https://thepiratebay-plus.strem.fun/manifest.json"
   ]
 }
