@@ -1,5 +1,6 @@
 import * as C from './core.js';
 import { Virt, Btns, Keys, Screen, shelf, cardFill, pic, setPic, backdrop, freeBackdrop, layers, layer, dialog, ask, rawType, applyLook, TV } from './ui.js';
+import { scan, ipOf, probe } from './find.js';
 import { play, playerKey, playing } from './player.js';
 const { $, h, ic, clear, T, cfg, db, prog, mine, hms, toast } = C;
 
@@ -402,7 +403,20 @@ function addAddon(then) {
     C.loadManifest(u).then((m) => { if (cfg.addons.indexOf(u) < 0) cfg.addons.push(u); C.saveCfg(); toast('Dodano: ' + m.name); if (then) then(); }, (e) => dialog('Nie udało się dodać dodatku', `${e.message}.\n${u}`, [{ t: 'Popraw adres', fn: () => addAddon(then) }, { t: 'Zamknij' }]));
   });
 }
-function askPC(then) {
+const found = (ip) => { cfg.server = `http://${ip}:8080/s`; C.saveCfg(); };
+function askPC(then) { // najpierw szukamy sami, adres wpisuje sie tylko w ostatecznosci
+  const i = h('i'), bar = h('div', 'bar', i); i.style.transform = 'scaleX(0)'; bar.style.marginBottom = '4rem';
+  let stop;
+  const L = dialog('Szukam komputera…', 'Na komputerze musi być włączony Kadr.bat, a telewizor musi być w tej samej sieci.', [{ t: 'Wpisz adres', fn: () => typePC(then) }, { t: 'Anuluj' }], bar);
+  L.onclose = () => stop && stop();
+  stop = scan({ last: ipOf(cfg.server), wide: true, step: (f) => { i.style.transform = `scaleX(${f})`; }, done: (ip) => {
+    L.close();
+    if (ip) { found(ip); toast('Znaleziono komputer: ' + ip); if (then) then(); return; }
+    if (ip === null) { toast('Ta przeglądarka nie pozwala szukać w sieci, wpisz adres z okna Kadr.bat'); typePC(then); return; }
+    dialog('Nie znalazłem komputera', 'Sprawdź, czy Kadr.bat jest włączony, i czy zapora Windows zezwala Pythonowi na dostęp w sieci prywatnej.', [{ t: 'Szukaj jeszcze raz', fn: () => askPC(then) }, { t: 'Wpisz adres', fn: () => typePC(then) }, { t: 'Zamknij' }]);
+  } });
+}
+function typePC(then) {
   ask('Adres komputera', 'Adres IP z okna Kadr.bat, np. 192.168.1.10. Zostaw puste, żeby wyłączyć.', cfg.server.replace(/^http:\/\/([\d.]+):8080\/s$/, '$1') || '192.168.', (u) => {
     cfg.server = u === '192.168.' ? '' : C.cleanServer(u); C.saveCfg(); if (then) then();
     if (cfg.server && !C.pcBase()) C.getJSON(cfg.server + '/settings', 5000, true).then(() => toast('Komputer odpowiada'), () => toast('Zapisano, ale komputer nie odpowiada'));
@@ -422,7 +436,8 @@ function Settings() {
     const l = [{ b: 'Dodatki', head: 1 }];
     C.addons().filter((a) => !a.sys).forEach((a) => l.push({ b: a.name, d: a.url.replace(/^https?:\/\//, '').split('/')[0], r: 'Usuń', fn: () => dialog('Usunąć dodatek?', a.name, [{ t: 'Zostaw' }, { t: 'Usuń', fn: () => { cfg.addons = cfg.addons.filter((u) => u !== a.url); C.saveCfg(); draw(); } }]) }));
     l.push({ b: 'Dodaj dodatek', d: 'Dodatki Stremio podają źródła filmów, napisy i katalogi', r: '+', fn: () => addAddon(draw) });
-    l.push({ b: 'Komputer', d: 'Pobiera torrenty i konwertuje pliki. Włącz na nim Kadr.bat i wpisz adres IP z okna', r: cfg.server ? cfg.server.replace(/^https?:\/\//, '').replace(/\/s$/, '') : 'Brak', fn: () => askPC(draw) });
+    l.push({ b: 'Komputer', d: 'Pobiera torrenty i konwertuje pliki. Włącz na nim Kadr.bat, a Kadr sam go znajdzie', r: cfg.server ? cfg.server.replace(/^https?:\/\//, '').replace(/\/s$/, '') : 'Szukaj', fn: () => askPC(draw) });
+    if (cfg.server && !C.viaPC()) l.push({ b: 'Odłącz komputer', fn: () => { cfg.server = ''; C.saveCfg(); draw(); } });
     if (C.pcBase()) l.push({ b: 'Przejdź na komputer', d: 'Potrzebne do oglądania torrentów', r: 'Otwórz', fn: () => C.hop() });
     l.push({ b: 'Klucz TMDB', d: 'Opcjonalny: polskie opisy i zdjęcia obsady', r: cfg.tmdb ? 'Ustawiony' : 'Brak', fn: () => ask('Klucz API TMDB', 'Darmowy klucz (v3) z themoviedb.org. Zostaw puste, żeby wyłączyć.', cfg.tmdb, (u) => { cfg.tmdb = u; C.saveCfg(); draw(); }) });
     l.push({ b: 'Odtwarzanie', head: 1 },
@@ -515,7 +530,20 @@ const go = () => {
   openNav(0);
   const it = C.openedItem();
   if (it) push(Detail(it));
-  else if (C.pcBase()) dialog('Połączyć z komputerem?', 'Torrenty działają tylko przez komputer z włączonym Kadr.bat.', [{ t: 'Połącz', ic: 'play', fn: () => C.hop() }, { t: 'Bez komputera' }]);
+  else autoPC();
+};
+function autoPC() {
+  if (location.protocol !== 'https:') return;
+  const last = ipOf(cfg.server), idle = () => !layers.length && !playing() && !stack.length;
+  const offer = (t) => dialog(t, 'Torrenty działają tylko przez komputer z włączonym Kadr.bat.', [{ t: 'Połącz', ic: 'play', fn: () => C.hop() }, { t: 'Bez komputera' }]);
+  // bez zapisanego komputera szukamy sami tylko na telewizorze, nie u przypadkowego goscia strony
+  if (!last) { if (C.pcBase()) offer('Połączyć z komputerem?'); else if (TV && !cfg.server) setTimeout(() => scan({ done: (ip) => { if (ip) { found(ip); if (idle()) offer('Znaleziono komputer'); else toast('Znaleziono komputer. Połączysz się w Ustawieniach.'); } } }), 2500); return; }
+  probe(last).then((r) => (r < 0 ? probe('198.51.100.1', 500).then((x) => (x < 0 ? 1 : 0)) : r)).then((r) => {
+    if (r) { if (idle()) offer('Połączyć z komputerem?'); return; } // dziala albo nie da sie sprawdzic
+    scan({ last, done: (ip) => {
+      if (ip) { found(ip); if (idle()) offer(ip === last ? 'Połączyć z komputerem?' : 'Komputer ma nowy adres'); } else if (ip === '') toast('Komputer jest wyłączony, torrenty nie zadziałają');
+    } });
+  });
 };
 const again = () => { if (root === kept[0] && !stack.length && !playing() && !layers.length) root.enter(); };
 if (db.get('file') == null) C.importFile().then(() => (need() ? C.refreshManifests() : 0)).then(go, go);
@@ -524,4 +552,3 @@ else {
   C.importFile().then((ch) => { if (ch) C.refreshManifests().then(again); else setTimeout(() => C.refreshManifests(), 8000); });
 }
 if (C.viaPC()) listen(-1);
-void TV;
