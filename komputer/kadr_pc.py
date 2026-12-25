@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Kadr na komputerze: udostepnia strone w sieci domowej i laczy ja ze Stremio.
 Tylko biblioteka standardowa. Uruchom: python kadr_pc.py  (Ctrl+C konczy)"""
-import base64, http.client, json, os, re, shutil, socket, subprocess, sys, threading, time, urllib.parse, urllib.request
+import base64, glob, http.client, json, os, re, shutil, socket, subprocess, sys, threading, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -54,9 +54,15 @@ def find_stremio():
     la = os.environ.get("LOCALAPPDATA", "")
     roots = [r for r in (la and la + "/Programs", os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)")) if r]
     subs = ("StremioService/stremio-service.exe", "Stremio Service/stremio-service.exe", "LNV/Stremio-4/stremio.exe", "Stremio/stremio.exe")
-    for p in [os.path.join(r, *x.split("/")) for x in subs for r in roots] + [shutil.which("stremio-service"), shutil.which("stremio")]:
+    found = [os.path.join(r, *x.split("/")) for x in subs for r in roots]
+    # winget rozpakowuje Stremio Service do wlasnego folderu; Links to tylko skrot, wiec na koncu
+    for r in (la and la + "/Microsoft", os.environ.get("ProgramFiles")):
+        if r:
+            found += glob.glob(os.path.join(glob.escape(r), "WinGet", "Packages", "Stremio.StremioService*", "**", "stremio-service.exe"), recursive=True)
+            found.append(os.path.join(r, "WinGet", "Links", "stremio-service.exe"))
+    for p in found + [shutil.which("stremio-service"), shutil.which("stremio")]:
         if p and os.path.isfile(p):
-            return p
+            return os.path.realpath(p)  # Stremio szuka plikow obok wlasnego exe, wiec nie przez skrot
     return None
 
 
@@ -78,11 +84,13 @@ def start_stremio():
     if not p:
         install_stremio()
         p = find_stremio()
+        if not p and os.name == "nt":
+            print("Nie znalazlem programu Stremio na dysku.")
     if not p or stremio_ok():
         return
     print("Uruchamiam Stremio, to moze chwile potrwac...", flush=True)
     try:
-        subprocess.Popen([p], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.Popen([p], cwd=os.path.dirname(os.path.realpath(p)), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError as e:
         print(f"Nie udalo sie uruchomic Stremio: {e}")
         return
@@ -90,6 +98,7 @@ def start_stremio():
         if stremio_ok():
             return
         time.sleep(1)
+    print(f"Stremio nie wystartowalo w 30 s. Uruchom recznie: {p}")
 
 
 def note(msg):
