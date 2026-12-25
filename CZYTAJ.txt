@@ -1,0 +1,37 @@
+KADR - odtwarzacz na telewizor VIDAA
+
+1. WPISZ DODATKI (raz)
+   Otworz dodatki.json w notatniku i wpisz adresy manifestow, np.
+   { "addons": ["https://adres-1/manifest.json", "https://adres-2/manifest.json"] }
+   UWAGA: GitHub Pages jest publiczne. Nie wpisuj tu adresow z kluczem
+   (np. debrid). Takie dodaj na stronie w Ustawieniach i uzyj
+   Ustawienia > Link do instalacji z ta konfiguracja.
+
+2. GITHUB PAGES
+   Nowe publiczne repozytorium, np. kadr > Add file > Upload files >
+   wrzuc wszystkie pliki z tego folderu (pliki, nie sam folder) > Commit.
+   Settings > Pages > Source: Deploy from a branch > main, / (root) > Save.
+   Po chwili strona jest pod https://itsnajt.github.io/kadr/
+
+3. INSTALACJA NA TV (jako Administrator, wszystko w jednej linii)
+   python vidaa_sideload.py --name "Kadr" --url "https://itsnajt.github.io/kadr/" --icon220 "https://itsnajt.github.io/kadr/icon-220.png" --icon400 "https://itsnajt.github.io/kadr/icon-400.png"
+   Ikony trzeba podac, bo skrypt szuka ich w glownym adresie, a nie w /kadr/.
+   Po instalacji ustaw w TV DNS z powrotem na automatyczny.
+
+Na komputerze: strzalki = pilot, Enter = OK, Esc = Wstecz.
+Dodatki mozna pozniej zmienic w dodatki.json; TV wczyta je przy starcie.
+
+PILOT W ODTWARZACZU
+   lewo/prawo  przewijanie (przytrzymaj = szybciej)
+   OK          pauza
+   dol         przyciski: napisy, dzwiek, zrodla, kadrowanie
+   zielony     napisy      zolty  dzwiek      niebieski (poza filmem)  szukaj
+
+TORRENTY
+   Telewizor sam ich nie pobierze. Uruchom na komputerze Stremio albo
+   Stremio Service i wpisz w Ustawieniach http://IP-KOMPUTERA:11470
+   Strona z GitHub Pages (https) moze miec zablokowany serwer http. Wtedy
+   uruchom w tym folderze: python -m http.server 8080
+   i zainstaluj adres http://IP-KOMPUTERA:8080/
+
+hls.min.js: hls.js 1.7.5, licencja Apache 2.0. Czcionka Archivo: licencja OFL 1.1.
