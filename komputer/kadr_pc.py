@@ -50,15 +50,46 @@ def stremio_ok():
         return False
 
 
-def start_stremio():
+def find_stremio():
     la = os.environ.get("LOCALAPPDATA", "")
-    for p in (la + r"\Programs\StremioService\stremio-service.exe", la + r"\Programs\Stremio Service\stremio-service.exe",
-              la + r"\Programs\LNV\Stremio-4\stremio.exe", la + r"\Programs\Stremio\stremio.exe",
-              shutil.which("stremio-service") or "", shutil.which("stremio") or ""):
+    roots = [r for r in (la and la + "/Programs", os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)")) if r]
+    subs = ("StremioService/stremio-service.exe", "Stremio Service/stremio-service.exe", "LNV/Stremio-4/stremio.exe", "Stremio/stremio.exe")
+    for p in [os.path.join(r, *x.split("/")) for x in subs for r in roots] + [shutil.which("stremio-service"), shutil.which("stremio")]:
         if p and os.path.isfile(p):
-            print("Uruchamiam Stremio...")
-            subprocess.Popen([p], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return p
+    return None
+
+
+def install_stremio():
+    """Oficjalny pakiet Stremio Service przez winget, tylko za zgoda w oknie."""
+    if os.name != "nt" or not sys.stdin.isatty():
+        return
+    if not shutil.which("winget"):
+        print("Nie moge zainstalowac Stremio sam (brak winget). Pobierz je z https://www.stremio.com/downloads")
+        return
+    print("\nNa tym komputerze nie ma Stremio, a ono pobiera torrenty dla telewizora.")
+    if input("Zainstalowac teraz oficjalne Stremio Service? [t/n]: ").strip().lower() not in ("t", "tak", "y"):
+        return
+    subprocess.run(["winget", "install", "-e", "--id", "Stremio.StremioService", "--source", "winget"])
+
+
+def start_stremio():
+    p = find_stremio()
+    if not p:
+        install_stremio()
+        p = find_stremio()
+    if not p or stremio_ok():
+        return
+    print("Uruchamiam Stremio, to moze chwile potrwac...", flush=True)
+    try:
+        subprocess.Popen([p], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError as e:
+        print(f"Nie udalo sie uruchomic Stremio: {e}")
+        return
+    for _ in range(30):
+        if stremio_ok():
             return
+        time.sleep(1)
 
 
 def note(msg):
