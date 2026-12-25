@@ -1,17 +1,106 @@
 #!/usr/bin/env python3
 """Kadr na komputerze: udostepnia strone w sieci domowej i laczy ja ze Stremio.
 Tylko biblioteka standardowa. Uruchom: python kadr_pc.py  (Ctrl+C konczy)"""
-import base64, glob, http.client, json, os, re, shutil, socket, subprocess, sys, threading, time, urllib.parse, urllib.request
+import base64, glob, http.client, json, os, re, secrets, shutil, socket, subprocess, sys, threading, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 SITE = "https://itsnajt.github.io/kadr/"
 PORT = int(os.environ.get("KADR_PORT", 8080))
 STREMIO = ("127.0.0.1", int(os.environ.get("STREMIO_PORT", 11470)))
-FILES = {"index.html": "text/html; charset=utf-8", "dodatki.json": "application/json", "hls.min.js": "text/javascript",
+FILES = {"index.html": "text/html; charset=utf-8", "pilot.html": "text/html; charset=utf-8", "dodatki.json": "application/json", "hls.min.js": "text/javascript",
          "archivo-a.woff2": "font/woff2", "archivo-b.woff2": "font/woff2", "icon-220.png": "image/png", "icon-400.png": "image/png"}
 DIR = Path(__file__).resolve().parent / "kadr-pliki"
 SKIP = {"connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade", "host", "origin", "referer"}
+
+
+# ---------- pilot w telefonie ----------
+CODE = secrets.token_hex(4)  # nowy przy kazdym wlaczeniu, przekazywany w kodzie QR
+EVENTS, COND = [], threading.Condition()
+SEQ, LAST_POLL = 0, 0.0
+
+
+def push_event(e):
+    global SEQ
+    with COND:
+        SEQ += 1
+        EVENTS.append((SEQ, e))
+        del EVENTS[:-60]
+        COND.notify_all()
+
+
+def wait_events(n):
+    """Telewizor czeka tu na polecenia. n < 0: zacznij od teraz, bez starych."""
+    global LAST_POLL
+    with COND:
+        if n < 0 or n > SEQ:
+            n = SEQ
+        LAST_POLL = time.time()
+        COND.wait_for(lambda: SEQ > n, timeout=20)
+        LAST_POLL = time.time()
+        return {"n": SEQ, "e": [e for i, e in EVENTS if i > n]}
+
+
+def qr_matrix(text):
+    """Kod QR wersja 3-L (do 53 bajtow), maska 0. Tyle wystarcza na adres pilota."""
+    data = text.encode()
+    if len(data) > 53:
+        raise ValueError("za dlugi adres")
+    bits = "0100" + f"{len(data):08b}" + "".join(f"{b:08b}" for b in data)
+    bits += "0" * min(4, 440 - len(bits))
+    bits += "0" * (-len(bits) % 8)
+    cw = [int(bits[i:i + 8], 2) for i in range(0, len(bits), 8)]
+    cw += [(0xEC, 0x11)[i % 2] for i in range(55 - len(cw))]
+    exp, x = [], 1
+    for _ in range(255):
+        exp.append(x)
+        x = x << 1 ^ (0x11D if x & 128 else 0)
+    log = {v: i for i, v in enumerate(exp)}
+    mul = lambda a, b: exp[(log[a] + log[b]) % 255] if a and b else 0
+    gen = [1]
+    for i in range(15):
+        gen = [a ^ b for a, b in zip(gen + [0], [0] + [mul(g, exp[i]) for g in gen])]
+    rem = cw + [0] * 15
+    for i in range(55):
+        f = rem[i]
+        for j, g in enumerate(gen):
+            rem[i + j] ^= mul(g, f)
+    stream = "".join(f"{b:08b}" for b in cw + rem[55:]) + "0" * 7
+    n = 29
+    m = [[None] * n for _ in range(n)]
+    for r0, c0 in ((0, 0), (0, n - 7), (n - 7, 0)):
+        for r in range(-1, 8):
+            for c in range(-1, 8):
+                if 0 <= r0 + r < n and 0 <= c0 + c < n:
+                    d = max(abs(r - 3), abs(c - 3))
+                    m[r0 + r][c0 + c] = int(d in (0, 1, 3))
+    for r in range(-2, 3):
+        for c in range(-2, 3):
+            m[22 + r][22 + c] = int(max(abs(r), abs(c)) != 1)
+    for i in range(8, n - 8):
+        m[6][i] = m[i][6] = int(i % 2 == 0)
+    fmt = 0b111011111000100  # korekcja L, maska 0
+    for i in range(15):
+        b = fmt >> i & 1
+        m[(0, 1, 2, 3, 4, 5, 7, 8)[i] if i < 8 else 8][8 if i < 8 else (7, 5, 4, 3, 2, 1, 0)[i - 8]] = b
+        m[8 if i < 8 else n - 15 + i][n - 1 - i if i < 8 else 8] = b
+    m[n - 8][8] = 1
+    k, up, col = 0, True, n - 1
+    while col > 0:
+        col -= col == 6
+        for r in (range(n - 1, -1, -1) if up else range(n)):
+            for c in (col, col - 1):
+                if m[r][c] is None:
+                    m[r][c] = int(stream[k]) ^ ((r + c) % 2 == 0)
+                    k += 1
+        up, col = not up, col - 2
+    return m
+
+
+def qr_svg(text):
+    path = "".join(f"M{c + 4} {r + 4}h1v1h-1z" for r, row in enumerate(qr_matrix(text)) for c, v in enumerate(row) if v)
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 37 37" shape-rendering="crispEdges">'
+            f'<path fill="#fff" d="M0 0h37v37H0z"/><path d="{path}"/></svg>').encode()
 
 
 def lan_ip():
@@ -187,6 +276,12 @@ class H(BaseHTTPRequestHandler):
             host = self.headers.get("Host") or f"{lan_ip()}:{PORT}"
             c = base64.urlsafe_b64encode(json.dumps({"server": f"http://{host}/s"}).encode()).decode().rstrip("=")
             return self.plain(302, Location="/index.html#c=" + c, Cache_Control="no-store")
+        if path == "/r/poll":
+            m = re.search(r"[?&]n=(-?\d+)", self.path)
+            body = json.dumps(wait_events(int(m[1]) if m else -1)).encode()
+            return self.plain(200, body, Content_Type="application/json", Cache_Control="no-store")
+        if path == "/r/qr.svg":
+            return self.plain(200, qr_svg(f"http://{lan_ip()}:{PORT}/pilot.html?c={CODE}"), Content_Type="image/svg+xml", Cache_Control="no-store")
         if path == "/test":
             return self.plain(200, self_test().encode(), Content_Type="text/plain; charset=utf-8", Cache_Control="no-store")
         n = path[1:]
@@ -199,7 +294,27 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path.startswith("/s/"):
             return self.proxy(self.path[2:])
+        if self.path.startswith("/r/send"):
+            return self.remote()
         self.plain(404)
+
+    def remote(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > 4000:
+            self.close_connection = True
+            return self.plain(413)
+        raw = self.rfile.read(n)
+        m = re.search(r"[?&]c=(\w+)", self.path)
+        if not m or not secrets.compare_digest(m[1], CODE):
+            return self.plain(403)
+        try:
+            e = json.loads(raw)
+        except ValueError:
+            return self.plain(400)
+        if isinstance(e, dict) and e:
+            push_event(e)
+        tv = time.time() - LAST_POLL < 25
+        self.plain(200, json.dumps({"tv": tv}).encode(), Content_Type="application/json", Cache_Control="no-store")
 
     def proxy(self, path):
         n = int(self.headers.get("Content-Length") or 0)

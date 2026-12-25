@@ -5,4 +5,5 @@ const css = (await transform(fs.readFileSync('src/app.css', 'utf8'), { loader: '
 const js = r.outputFiles[0].text.replace(/<\/script/g, '<\\/script');
 const html = fs.readFileSync('src/index.html', 'utf8').replace('/*CSS*/', () => css.trim()).replace('/*JS*/', () => js.trim());
 fs.writeFileSync('index.html', html); 
+fs.copyFileSync('src/pilot.html', 'pilot.html');
 console.log('index.html', html.length, 'gzip', zlib.gzipSync(html).length);

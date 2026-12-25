@@ -148,6 +148,7 @@ export class Keys {
   }
   mv(r, c) { const old = this.cur; this.r = r; this.c = clamp(c, 0, this.rows[r].length - 1); this.cur = this.rows[this.r][this.c]; if (old) old.el.className = ''; this.cur.el.className = 'f'; return true; }
   type(s) { this.v += s; this.o.change(this.v); }
+  put(v) { this.phys = false; this.v = v; this.o.change(v); }
   bs() { this.v = this.v.slice(0, -1); this.o.change(this.v); }
   focus(on) { this.el.className = 'kb' + (on ? ' f' : ''); }
   key(k) {
@@ -242,7 +243,7 @@ export function ask(title, hint, value, cb) {
   const s = new Screen(), sp = h('span'), kv = h('div', 'kv', sp, h('i'));
   const draw = (v) => { sp.textContent = v; kv.className = 'kv' + (v.length < 56 ? ' fit' : ''); };
   const k = new Keys({ value, url: true, change: draw, done: (v) => { L.close(); cb(v.trim()); } });
-  draw(value || ''); s.zones([k]);
+  draw(value || ''); s.zones([k]); s.kb = k;
   s.raw = (e) => rawType(e, k);
   const L = layer(h('div', '', h('div', 'shade'), h('div', 'box', h('h2', 'wide', title), h('p', '', hint), kv, k.el)), s);
 }

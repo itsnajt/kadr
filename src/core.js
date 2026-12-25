@@ -126,6 +126,9 @@ export function getJSON(url, ms, nocache) {
   return (fly[url] = p);
 }
 
+// Kadr otwarty z programu na komputerze: telefon moze byc pilotem
+export const viaPC = () => location.protocol === 'http:' && cfg.server === location.origin + '/s';
+
 // ---------- dodatki (protokol Stremio) ----------
 const BUILTIN = [
   { url: CINE, name: 'Cinemeta', resources: ['catalog', 'meta'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: [], sys: 1 },

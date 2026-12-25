@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0b10"><meta name="referrer" content="no-referrer">
+<title>Pilot do Kadru</title><link rel="icon" href="icon-220.png"><link rel="apple-touch-icon" href="icon-220.png">
+<style>
+@font-face{font-family:A;src:url(archivo-a.woff2) format("woff2");font-weight:400 800;font-stretch:100% 125%}
+@font-face{font-family:A;src:url(archivo-b.woff2) format("woff2");font-weight:400 800;font-stretch:100% 125%;unicode-range:U+0104-0107,U+0118-0119,U+0141-0144,U+015A-015B,U+0179-017C}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{background:#0b0b10;color:#f4f4f2;font:500 17px/1.4 A,system-ui,sans-serif;display:flex;flex-direction:column;max-width:460px;margin:0 auto;padding:16px 20px calc(18px + env(safe-area-inset-bottom));-webkit-user-select:none;user-select:none;touch-action:manipulation}
+#st{font-size:15px;color:#a9a9b2;min-height:22px}#st.bad{color:#ffb454}
+form{display:flex;margin:12px 0 0}
+input{flex:1;min-width:0;height:52px;border:0;border-bottom:3px solid #eee600;background:#17171f;color:#fff;font:600 18px A,system-ui,sans-serif;padding:0 14px;border-radius:8px 8px 0 0;-webkit-user-select:text;user-select:text;outline-offset:3px}
+button{font:600 17px A,system-ui,sans-serif;color:#f4f4f2;background:#1b1b24;border:0;border-radius:12px;height:58px;touch-action:none}
+form button{margin-left:10px;padding:0 18px;height:52px;background:#eee600;color:#0b0b10;touch-action:manipulation}
+button:active{background:#eee600;color:#0b0b10}
+button:focus-visible{outline:3px solid #eee600;outline-offset:3px}
+svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2.4;display:block;margin:auto;pointer-events:none}
+#pad{flex:1;display:flex;align-items:center;justify-content:center;min-height:250px;padding:14px 0}
+#ring{position:relative;width:min(74vw,46vh,300px);height:min(74vw,46vh,300px);border-radius:50%;background:#1b1b24;overflow:hidden}
+#ring button{position:absolute;background:none;border-radius:0;padding:0}
+#ring button:active{background:rgba(238,230,0,.9)}
+#ring .u,#ring .d{left:28%;width:44%;height:29%}#ring .u{top:0}#ring .d{bottom:0}
+#ring .l,#ring .r{top:28%;height:44%;width:29%}#ring .l{left:0}#ring .r{right:0}
+#ring .o{left:31%;top:31%;width:38%;height:38%;border-radius:50%;background:#eee600;color:#0b0b10;font-size:22px;font-weight:800}
+#ring .o:active{background:#fff}
+.row{display:flex;margin-top:12px}.row button{flex:1;margin-left:12px}.row button:first-child{margin-left:0}
+</style></head><body>
+<div id="st" role="status">Łączę z telewizorem…</div>
+<form id="f"><input id="t" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Wpisz tytuł" aria-label="Wpisz tytuł na telewizorze"><button>Szukaj</button></form>
+<div id="pad"><div id="ring">
+<button class="u" data-k="up" aria-label="W górę"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg></button>
+<button class="l" data-k="left" aria-label="W lewo"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+<button class="r" data-k="right" aria-label="W prawo"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+<button class="d" data-k="down" aria-label="W dół"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button>
+<button class="o" data-k="ok">OK</button></div></div>
+<div class="row"><button data-k="back">Wstecz</button><button data-k="home">Start</button></div>
+<div class="row"><button data-k="rw">−10 s</button><button data-k="pp">Pauza</button><button data-k="ff">+10 s</button></div>
+<div class="row"><button data-k="green">Napisy</button><button data-k="yellow">Dźwięk</button></div>
+<script>
+var c=(/[?&]c=(\w+)/.exec(location.search)||[])[1]||'',st=document.getElementById('st'),t=document.getElementById('t'),chain=Promise.resolve(),pend=0;
+function say(m,b){st.textContent=m;st.className=b?'bad':''}
+function show(r){if(r.status===403){say('Ten kod już nie działa. Zeskanuj nowy z telewizora.',1);return}
+ return r.json().then(function(j){j.tv?say('Połączono z telewizorem'):say('Telewizor nie słucha. Otwórz na nim Kadr przez komputer.',1)})}
+function down(){say('Brak połączenia z komputerem. Czy Kadr.bat jest włączony i telefon jest w tym samym Wi-Fi?',1)}
+function send(o){pend++;chain=chain.then(function(){return fetch('/r/send?c='+c,{method:'POST',body:JSON.stringify(o)}).then(show,down)}).then(function(){pend--})}
+[].forEach.call(document.querySelectorAll('[data-k]'),function(b){
+ var k=b.getAttribute('data-k'),d,i,p=0,rep=/^(up|down|left|right|ff|rw)$/.test(k);
+ function off(){clearTimeout(d);clearInterval(i)}
+ b.addEventListener('pointerdown',function(e){p=Date.now();off();send({k:k});if(navigator.vibrate)navigator.vibrate(12);
+  if(rep)d=setTimeout(function(){i=setInterval(function(){if(pend<2)send({k:k,r:1})},120)},420)});
+ ['pointerup','pointercancel','pointerleave'].forEach(function(n){b.addEventListener(n,off)});
+ b.addEventListener('click',function(){if(!p)send({k:k});p=0});
+ b.addEventListener('contextmenu',function(e){e.preventDefault()});
+});
+var w;t.addEventListener('input',function(){clearTimeout(w);w=setTimeout(function(){send({t:t.value})},200)});
+document.getElementById('f').addEventListener('submit',function(e){e.preventDefault();clearTimeout(w);send({t:t.value});send({go:1});t.blur()});
+function ping(){if(!document.hidden)fetch('/r/send?c='+c,{method:'POST',body:'{}'}).then(show,down)}
+ping();setInterval(ping,5000);document.addEventListener('visibilitychange',ping);
+</script></body></html>

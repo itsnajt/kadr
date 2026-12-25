@@ -175,6 +175,17 @@ function Mine() {
   s.enter = () => { backdrop(''); grid.set(mine.all); msg.style.display = mine.all.length ? 'none' : ''; };
   return s;
 }
+function qrBox(t, d) {
+  const im = new Image(); im.alt = 'Kod QR do pilota w telefonie'; im.style.cssText = 'width:30rem;height:30rem;display:block;border-radius:1rem';
+  if (C.viaPC()) im.src = '/r/qr.svg';
+  const b = h('b', '', t), p = h('div', 'dim', d), tx = h('div', '', b, p); b.style.fontSize = '3.2rem'; tx.style.cssText = 'margin-left:4rem;width:48rem';
+  const o = h('div', '', im, tx); o.style.cssText = 'display:flex;align-items:center'; const w = h('div', '', o); return w;
+}
+function phone() {
+  if (!C.viaPC()) { dialog('Telefon jako pilot', 'Działa, gdy Kadr jest otwarty przez komputer. Włącz na nim Kadr.bat i połącz telewizor.', [C.pcBase() ? { t: 'Przejdź na komputer', fn: () => C.hop() } : { t: 'Połącz z komputerem', fn: () => askPC(() => { if (C.pcBase()) C.hop(); }) }, { t: 'Zamknij' }]); return; }
+  const q = qrBox('Zeskanuj aparatem telefonu', 'Otworzy się pilot z klawiaturą. Telefon musi być w tym samym Wi-Fi co komputer.'); q.style.marginBottom = '4rem';
+  dialog('Telefon jako pilot', '', [{ t: 'Gotowe' }], q);
+}
 function Search() {
   const s = new Screen(), val = h('span'), q = h('div', 'sq', val, h('i')), msg = h('div', 'msg'); let t, tok = 0;
   const grid = new Virt(gridOpt({ cols: 5, vis: 2.7, w: 24 }));
@@ -219,8 +230,12 @@ function Search() {
     if (s.cur === sugg && k === 'up') return s.at(0);
     return k === 'down' || k === 'up' ? true : base(k);
   };
-  s.raw = (e) => rawType(e, kb);
-  s.enter = () => backdrop('');
+  s.raw = (e) => rawType(e, kb); s.kb = kb;
+  s.results = () => { if (!grid.empty) s.at(2); };
+  const qr = qrBox('Pisz na telefonie', 'Zeskanuj kod aparatem. Telefon musi być w tym samym Wi-Fi.');
+  qr.style.cssText = 'position:absolute;left:56rem;top:20rem;display:none'; s.el.firstChild.appendChild(qr);
+  const gs = grid.set.bind(grid); grid.set = (a, i) => { const r = gs(a, i); qr.style.display = C.viaPC() && !a.length && kb.v.trim().length < 2 ? '' : 'none'; return r; };
+  s.enter = () => { backdrop(''); grid.set(grid.items, grid.i); };
   s.keep = true;
   return s;
 }
@@ -421,6 +436,7 @@ function Settings() {
       row('Kolor', '', 'ac', COL),
       row('Lżejsza grafika', 'Wyłącza animacje na wolniejszych telewizorach', 'lite', YN),
       { b: 'Inne', head: 1 },
+      { b: 'Telefon jako pilot', d: 'Strzałki, sterowanie filmem i wpisywanie tytułów na telefonie', r: 'Pokaż kod', fn: phone },
       { b: 'Link do instalacji z tą konfiguracją', d: 'Skonfiguruj na komputerze i podaj ten adres w skrypcie, żeby nie pisać pilotem', r: 'Pokaż', fn: share },
       { b: 'Wyczyść historię oglądania', fn: () => dialog('Wyczyścić historię?', 'Znikną postępy wszystkich filmów i odcinków. Lista zostanie.', [{ t: 'Anuluj' }, { t: 'Wyczyść', fn: () => { prog.all = {}; prog.save(); toast('Historia wyczyszczona'); } }]) },
       { b: 'O aplikacji', d: 'Kadr 1.0 · silnik ' + ((/Chrome\/(\d+)/.exec(navigator.userAgent) || [])[1] || '?') + ' · ' + innerWidth + '×' + innerHeight });
@@ -470,6 +486,25 @@ addEventListener('wheel', (e) => { const n = performance.now(); if (n - wl < 130
 // czesc firmware'ow zamiast klawisza Wstecz cofa historie przegladarki
 try { history.pushState(1, ''); addEventListener('popstate', () => { history.pushState(1, ''); const n = performance.now(); if (n - lastBack > 400) { lastBack = n; key('back'); } }); } catch (e) { /* file:// */ }
 
+// ---------- pilot w telefonie ----------
+function fromPhone(e) {
+  const L = layers[layers.length - 1];
+  if (typeof e.t === 'string') {
+    const v = e.t.slice(0, 500);
+    if (L) { if (L.scr.kb) L.scr.kb.put(v); return; }
+    if (playing()) { toast('Zatrzymaj film, żeby szukać'); return; }
+    if (stack.length || curNav !== 1) openNav(1);
+    if (railOn) rail(false);
+    root.at(0); root.kb.put(v);
+  } else if (e.go) {
+    if (L && L.scr.kb && L.scr.kb.o.done) L.scr.kb.o.done(L.scr.kb.v);
+    else if (!L && root.results && !stack.length && !playing()) { root.results(); if (root.cur === root.z[0]) setTimeout(() => { if (root.results && !stack.length) root.results(); }, 1500); }
+  } else if (e.k === 'home') { if (!layers.length && !playing()) openNav(0); } else if (e.k) key(e.k, !!e.r);
+}
+function listen(n) {
+  C.getText('/r/poll?n=' + n, 40000).then((t) => { const r = JSON.parse(t); r.e.forEach((e) => { try { fromPhone(e); } catch (x) { setTimeout(() => { throw x; }); } }); listen(r.n); }, () => setTimeout(() => listen(-1), 4000));
+}
+
 // ---------- rozruch ----------
 function fit() { document.documentElement.style.fontSize = Math.min(innerWidth / 192, innerHeight / 108) + 'px'; }
 addEventListener('resize', fit); fit();
@@ -488,4 +523,5 @@ else {
   if (need()) C.refreshManifests().then(go, go); else go();
   C.importFile().then((ch) => { if (ch) C.refreshManifests().then(again); else setTimeout(() => C.refreshManifests(), 8000); });
 }
+if (C.viaPC()) listen(-1);
 void TV;
