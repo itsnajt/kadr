@@ -17,46 +17,81 @@ SKIP = {"connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgra
 # ---------- pilot w telefonie ----------
 CODE = secrets.token_hex(4)  # nowy przy kazdym wlaczeniu, przekazywany w kodzie QR
 EVENTS, COND = [], threading.Condition()
-SEQ, LAST_POLL = 0, 0.0
+SEQ = 0
 SEEN = set()  # urzadzenia, ktore juz sie polaczyly
 
 
-def push_event(e):
+CLIENTS, STATE_SEQ = {}, 0  # otwarte Kadry: id -> {seen, ip, pc, state, t}
+
+
+def seen(cid, ip, pc):
+    c = CLIENTS.setdefault(cid, {"state": {}, "t": 0.0})
+    c.update(seen=time.time(), ip=ip, pc=pc)
+    for k in [k for k, v in CLIENTS.items() if time.time() - v["seen"] > 60]:
+        del CLIENTS[k]
+
+
+def alive():
+    return {k: v for k, v in CLIENTS.items() if time.time() - v["seen"] < 25}
+
+
+def target(want=""):
+    """Ktorym Kadrem steruje telefon: wybranym, a domyslnie tym, ktory cos odtwarza."""
+    a = alive()
+    if want in a:
+        return want
+    return max(a, key=lambda k: (bool(a[k]["state"].get("play")), a[k]["state"].get("vis", True), not a[k]["pc"], a[k]["t"]), default="")
+
+
+def push_event(e, to=""):
     global SEQ
     with COND:
         SEQ += 1
-        EVENTS.append((SEQ, e))
+        EVENTS.append((SEQ, e, None if e.get("hi") else target(to)))
         del EVENTS[:-60]
         COND.notify_all()
 
 
-def wait_events(n):
+def wait_events(n, cid, ip, pc):
     """Telewizor czeka tu na polecenia. n < 0: zacznij od teraz, bez starych."""
-    global LAST_POLL
+    mine = lambda: [e for i, e, to in EVENTS if i > n and to in (None, cid)]
     with COND:
         if n < 0 or n > SEQ:
             n = SEQ
-        LAST_POLL = time.time()
-        COND.wait_for(lambda: SEQ > n, timeout=20)
-        LAST_POLL = time.time()
-        return {"n": SEQ, "e": [e for i, e in EVENTS if i > n]}
+        new = cid not in alive()
+        seen(cid, ip, pc)
+        if new:
+            bump()
+        COND.wait_for(mine, timeout=20)  # bez odswiezania po czekaniu: zamknieta karta ma zniknac
+        return {"n": SEQ, "e": mine()}
 
 
-STATE, STATE_SEQ = "{}", 0  # ostatni stan telewizora (JSON), czyta go telefon
+def bump():
+    global STATE_SEQ
+    STATE_SEQ += 1
+    COND.notify_all()
 
 
-def set_state(raw):
-    global STATE, STATE_SEQ
+def set_state(cid, st, ip, pc):
     with COND:
-        STATE, STATE_SEQ = raw, STATE_SEQ + 1
-        COND.notify_all()
+        if st.get("bye"):
+            CLIENTS.pop(cid, None)
+        else:
+            seen(cid, ip, pc)
+            CLIENTS[cid].update(state=st, t=time.time())
+        bump()
 
 
-def wait_state(n):
+def wait_state(n, want):
     with COND:
         COND.wait_for(lambda: STATE_SEQ != n, timeout=20)
-        tv = time.time() - LAST_POLL < 25
-        return '{"n":%d,"tv":%s,"s":%s}' % (STATE_SEQ, "true" if tv else "false", STATE)
+        a, d = alive(), target(want)
+        names = [[k, "Ten komputer" if v["pc"] else ("Telewizor " if v["state"].get("tv") else "Urzadzenie ") + v["ip"]] for k, v in a.items()]
+        st = dict(a[d]["state"]) if d else {}
+        p = st.get("play")
+        if p and not p.get("paused") and not p.get("wait"):  # stan moze miec kilka sekund
+            st["play"] = dict(p, pos=p.get("pos", 0) + time.time() - a[d]["t"])
+        return {"n": STATE_SEQ, "tv": bool(a), "d": d, "l": names, "s": st}
 
 
 def qr_matrix(text):
@@ -380,13 +415,13 @@ class H(BaseHTTPRequestHandler):
             return self.plain(302, Location="/index.html#c=" + c, Cache_Control="no-store")
         if path == "/r/poll":
             m = re.search(r"[?&]n=(-?\d+)", self.path)
-            body = json.dumps(wait_events(int(m[1]) if m else -1)).encode()
+            body = json.dumps(wait_events(int(m[1]) if m else -1, self.arg("id"), ip, self.is_pc())).encode()
             return self.plain(200, body, Content_Type="application/json", Cache_Control="no-store")
         if path == "/r/state":
             if not self.code_ok():
                 return self.plain(403)
             m = re.search(r"[?&]n=(-?\d+)", self.path)
-            return self.plain(200, wait_state(int(m[1]) if m else -1).encode(), Content_Type="application/json", Cache_Control="no-store")
+            return self.plain(200, json.dumps(wait_state(int(m[1]) if m else -1, self.arg("d"))).encode(), Content_Type="application/json", Cache_Control="no-store")
         if path == "/r/qr.svg":
             return self.plain(200, qr_svg(self.pilot_url()), Content_Type="image/svg+xml", Cache_Control="no-store")
         if path == "/r/url":
@@ -407,6 +442,13 @@ class H(BaseHTTPRequestHandler):
             return self.remote()
         self.plain(404)
 
+    def arg(self, name):
+        m = re.search(rf"[?&]{name}=(\w{{1,40}})", self.path)
+        return m[1] if m else ""
+
+    def is_pc(self):
+        return self.client_address[0] in ("127.0.0.1", self.connection.getsockname()[0])
+
     def code_ok(self):
         m = re.search(r"[?&]c=(\w+)", self.path)
         return bool(m) and secrets.compare_digest(m[1], CODE)
@@ -424,13 +466,14 @@ class H(BaseHTTPRequestHandler):
             e = json.loads(raw)
         except ValueError:
             return self.plain(400)
+        if not isinstance(e, dict):
+            return self.plain(400)
         if state:
-            set_state(json.dumps(e))
+            set_state(self.arg("id"), e, self.client_address[0], self.is_pc())
             return self.plain(204)
-        if isinstance(e, dict) and e:
-            push_event(e)
-        tv = time.time() - LAST_POLL < 25
-        self.plain(200, json.dumps({"tv": tv}).encode(), Content_Type="application/json", Cache_Control="no-store")
+        if e:
+            push_event(e, self.arg("d"))
+        self.plain(200, json.dumps({"tv": bool(alive())}).encode(), Content_Type="application/json", Cache_Control="no-store")
 
     def proxy(self, path):
         n = int(self.headers.get("Content-Length") or 0)

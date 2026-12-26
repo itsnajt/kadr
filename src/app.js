@@ -524,21 +524,27 @@ function fromPhone(e) {
 }
 // Stan dla telefonu. Wysylamy tylko, gdy ktos trzyma pilota i cos sie zmienilo.
 let hi = 0, code = '', sent = '', sentAt = 0, sentPos = 0, busyS = false;
+const ME = Math.random().toString(36).slice(2, 10); // kilka otwartych Kadrow nie moze nadpisywac sobie stanu
 function pushState() {
   const t = Date.now(); if (!code || code === '-' || busyS || t - hi > 100000) return;
   const L = layers[layers.length - 1], kb = L ? L.scr.kb : !playing() && !stack.length && root && root.kb;
-  const s = { text: kb ? kb.v : null, play: playing() ? remoteState() : null }, p = s.play, pos = p ? p.pos : 0;
+  const s = { text: kb ? kb.v : null, play: null, vis: !document.hidden, tv: TV };
+  if (playing()) try { s.play = remoteState(); } catch (e) { s.play = { title: '', ep: '', pos: 0, dur: 0, subs: [], sub: '', off: 0, size: 100, aud: [], audOn: -1, next: '', sleep: 0, err: String(e && e.message).slice(0, 200) }; }
+  const p = s.play, pos = p ? p.pos : 0;
   if (p) p.pos = 0;
   const sig = JSON.stringify(s), run = p && !p.paused && !p.wait ? (t - sentAt) / 1000 : 0;
   if (sig === sent && Math.abs(pos - sentPos - run) < 2 && t - sentAt < 20000) return;
   if (p) p.pos = pos;
   busyS = true; sent = sig; sentAt = t; sentPos = pos;
   const done = () => { busyS = false; };
-  fetch('/r/state?c=' + code, { method: 'POST', body: JSON.stringify(s) }).then(done, () => { done(); sent = ''; });
+  fetch(`/r/state?c=${code}&id=${ME}`, { method: 'POST', body: JSON.stringify(s) }).then((r) => { done(); if (r.status === 403) { sent = ''; newCode(); } }, () => { done(); sent = ''; });
 }
+function newCode() { C.getText('/r/url', 5000).then((u) => { code = (/c=(\w+)/.exec(u) || [])[1] || code; }, () => {}); }
+addEventListener('pagehide', () => { if (code && navigator.sendBeacon) navigator.sendBeacon(`/r/state?c=${code}&id=${ME}`, '{"bye":1}'); });
+document.addEventListener('visibilitychange', () => { sent = ''; });
 function listen(n) {
   if (!code) { code = '-'; C.getText('/r/url', 5000).then((u) => { code = (/c=(\w+)/.exec(u) || [])[1] || ''; if (code) setInterval(pushState, 400); }, () => { code = ''; }); }
-  C.getText('/r/poll?n=' + n, 40000).then((t) => { const r = JSON.parse(t); r.e.forEach((e) => { try { fromPhone(e); } catch (x) { setTimeout(() => { throw x; }); } }); listen(r.n); }, () => setTimeout(() => { if (code && code !== '-') C.getText('/r/url', 5000).then((u) => { code = (/c=(\w+)/.exec(u) || [])[1] || code; }, () => {}); listen(-1); }, 4000));
+  C.getText(`/r/poll?n=${n}&id=${ME}`, 40000).then((t) => { const r = JSON.parse(t); r.e.forEach((e) => { try { fromPhone(e); } catch (x) { setTimeout(() => { throw x; }); } }); listen(r.n); }, () => setTimeout(() => { if (code && code !== '-') newCode(); listen(-1); }, 4000));
 }
 
 // ---------- rozruch ----------

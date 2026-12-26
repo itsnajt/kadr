@@ -193,13 +193,21 @@ export function playerKey(k) {
 }
 
 // ---------- napisy ----------
+// Telewizory potrafia rzucac bledem przy czytaniu sciezek, wiec kazda czytamy osobno.
+function tracks(name) {
+  const out = []; let l, n = 0;
+  try { l = X.v[name]; n = l ? l.length : 0; } catch (e) { return out; }
+  for (let i = 0; i < n; i++) try { const t = l[i]; if (t) out.push({ i, t, lang: t.language, label: t.label, on: !!t.enabled }); } catch (e) { /* pomijamy */ }
+  return out;
+}
 // stan i polecenia dla pilota w telefonie
 export function remoteState() {
-  const x = X, v = x.v, tt = v.textTracks, a = v.audioTracks, subs = [], aud = [];
-  for (let i = 0; tt && i < tt.length; i++) subs.push(['t' + i, C.langName(tt[i].language) + ' (w pliku)']);
+  const x = X, v = x.v, subs = [], aud = [];
+  let on = -1, h = [];
+  tracks('textTracks').forEach((q) => subs.push(['t' + q.i, C.langName(q.lang) + ' (w pliku)']));
   x.sl.slice(0, 40).forEach((q) => subs.push([q.id, C.langName(q.lang) + ' · ' + String(q.n).slice(0, 60)]));
-  let on = -1;
-  if (x.hls && x.hls.audioTracks.length) { x.hls.audioTracks.forEach((t) => aud.push(C.langName(t.lang) + (t.name ? ' · ' + t.name : ''))); on = x.hls.audioTrack; } else for (let i = 0; a && i < a.length; i++) { aud.push(C.langName(a[i].language) + (a[i].label ? ' · ' + a[i].label : '')); if (a[i].enabled) on = i; }
+  try { h = x.hls ? x.hls.audioTracks : []; } catch (e) { /* brak */ }
+  if (h.length) { h.forEach((t) => aud.push(C.langName(t.lang) + (t.name ? ' · ' + t.name : ''))); on = x.hls.audioTrack; } else tracks('audioTracks').forEach((q) => { aud.push(C.langName(q.lang) + (q.label ? ' · ' + q.label : '')); if (q.on) on = aud.length - 1; });
   const e = x.o.ep;
   return { title: x.o.it.name, ep: e ? `${e.season ? 'S' + e.season + ' ' : ''}O${e.episode} · ${e.name}` : '', pos: Math.round(now() * 10) / 10, dur: Math.round(len()), paused: v.paused, wait: !!x.cls.wait,
     subs, sub: x.sub ? (x.sub.track != null ? 't' + x.sub.track : x.sub.id) : '', off: x.off, size: Math.round(cfg.size * 100), aud, audOn: on, fix: !!(cfg.server && x.url && !x.trans), next: x.nx ? x.nx.name : '', sleep: sleepAt ? Math.max(1, Math.round((sleepAt - Date.now()) / 60000)) : 0 };
@@ -210,12 +218,13 @@ export function remoteCmd(e) {
   if (typeof e.off === 'number') x.off = e.off ? clamp(Math.round((x.off + e.off) * 10) / 10, -60, 60) : 0;
   if (typeof e.size === 'number') { cfg.size = clamp(Math.round((cfg.size + e.size) * 100) / 100, 0.6, 2); C.saveCfg(); x.subs.style.fontSize = 5 * cfg.size + 'rem'; }
   if (typeof e.sub === 'string') { x.touched = true; const t = /^t(\d+)$/.exec(e.sub), q = x.sl.filter((y) => y.id === e.sub)[0]; useSub(t ? { track: +t[1] } : q || null); }
-  if (typeof e.aud === 'number') { const a = x.v.audioTracks; if (x.hls && x.hls.audioTracks.length) x.hls.audioTrack = e.aud; else for (let i = 0; a && i < a.length; i++) a[i].enabled = i === e.aud; }
+  if (typeof e.aud === 'number') { if (x.hls && x.hls.audioTracks.length) x.hls.audioTrack = e.aud; else pickAudio(e.aud); }
   if (e.fix && cfg.server && x.url && !x.trans) repairAudio();
   if (e.next && x.nx) goNext();
   if (typeof e.sleep === 'number') sleepAt = e.sleep > 0 ? Date.now() + Math.min(e.sleep, 600) * 60000 : 0;
   if (x.panel) x.panel();
 }
+function pickAudio(k) { tracks('audioTracks').forEach((q, j) => { try { q.t.enabled = j === k; } catch (e) { /* tylko do odczytu */ } }); }
 function repairAudio() {
   const x = X; if (x.codec) { const m = db.get('mute', []); if (m.indexOf(x.codec) < 0) db.set('mute', m.concat(x.codec)); }
   fixAudio('Naprawiam dźwięk przez komputer');
@@ -238,7 +247,7 @@ function findSubs() {
 }
 function useSub(s) {
   const x = X; x.sub = s; x.cues = null; x.subs.textContent = ''; x.off = 0; clearInterval(x.t3);
-  const tt = x.v.textTracks; for (let i = 0; tt && i < tt.length; i++) tt[i].mode = s && s.track === i ? 'showing' : 'disabled';
+  tracks('textTracks').forEach((q) => { try { q.t.mode = s && s.track === q.i ? 'showing' : 'disabled'; } catch (e) { /* ok */ } });
   if (!s || s.track != null) return;
   C.getText(s.url, 20000, true).then((b) => {
     if (X !== x || x.sub !== s) return;
@@ -274,8 +283,8 @@ function subPanel() {
   const top = new Btns([{ t: 'Wcześniej 0,5 s', fn: step(-0.5) }, { t: 'Później 0,5 s', fn: step(0.5) }, { t: 'Mniejsze', fn: sz(-0.1) }, { t: 'Większe', fn: sz(0.1) }], 'chips', 86);
   panel('Napisy', (sub) => {
     sub.textContent = `Przesunięcie ${String(x.off).replace('.', ',')} s · rozmiar ${Math.round(cfg.size * 100)}%`;
-    const l = [{ b: 'Wyłączone', on: !x.sub, fn: () => { x.touched = true; useSub(null); } }], tt = x.v.textTracks;
-    for (let i = 0; tt && i < tt.length; i++) { const k = i; l.push({ b: C.langName(tt[i].language), d: 'W pliku' + (tt[i].label ? ' · ' + tt[i].label : ''), on: x.sub && x.sub.track === i, fn: () => { x.touched = true; useSub({ track: k }); } }); }
+    const l = [{ b: 'Wyłączone', on: !x.sub, fn: () => { x.touched = true; useSub(null); } }];
+    tracks('textTracks').forEach((q) => l.push({ b: C.langName(q.lang), d: 'W pliku' + (q.label ? ' · ' + q.label : ''), on: x.sub && x.sub.track === q.i, fn: () => { x.touched = true; useSub({ track: q.i }); } }));
     x.sl.forEach((s) => l.push({ b: C.langName(s.lang), d: s.n, on: x.sub === s, fn: () => { x.touched = true; useSub(s); } }));
     return l;
   }, top);
@@ -283,9 +292,9 @@ function subPanel() {
 function audioPanel() {
   const x = X;
   panel('Dźwięk', (sub) => {
-    const l = [], a = x.v.audioTracks;
+    const l = [];
     if (x.hls && x.hls.audioTracks.length) x.hls.audioTracks.forEach((t, i) => l.push({ b: C.langName(t.lang), d: t.name, on: x.hls.audioTrack === i, fn: () => { x.hls.audioTrack = i; } }));
-    else for (let i = 0; a && i < a.length; i++) { const k = i; l.push({ b: C.langName(a[i].language), d: a[i].label, on: a[i].enabled, fn: () => { for (let j = 0; j < a.length; j++) a[j].enabled = j === k; } }); }
+    else tracks('audioTracks').forEach((q, k) => l.push({ b: C.langName(q.lang), d: q.label, on: q.on, fn: () => pickAudio(k) }));
     if (cfg.server && x.url && !x.trans) l.push({ b: 'Napraw dźwięk', d: 'Gdy film nie ma dźwięku. Komputer zamieni sam dźwięk, obraz zostanie bez zmian', fn: () => {
       if (layers.length) layers[layers.length - 1].close(); repairAudio();
     } });

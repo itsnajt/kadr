@@ -37,12 +37,14 @@ h1{font-size:26px;font-weight:800;font-stretch:118%;line-height:1.15;margin-top:
 input[type=range]{width:100%;height:44px;margin:12px 0 0;accent-color:#eee600;touch-action:none}
 .tm{display:flex;justify-content:space-between;font-weight:600;font-size:15px;font-variant-numeric:tabular-nums}
 label,.lb{display:block;font-size:15px;color:#a9a9b2;margin:20px 0 6px}
+#dev{margin-top:10px;height:46px}
 select{width:100%;padding:0 14px;-webkit-appearance:none;appearance:none;text-overflow:ellipsis}
 .step{display:flex;align-items:center}.step button{width:84px;flex:none}.step output{flex:1;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
 #none{margin:auto 0;text-align:center;padding:40px 10px}
 #big{background:#eee600;color:#0b0b10}
 </style></head><body>
 <div id="st" role="status">Łączę z telewizorem…</div>
+<select id="dev" hidden aria-label="Którym Kadrem sterować"></select>
 <div class="tabs" role="tablist"><button role="tab" id="t1" aria-controls="m1" aria-selected="true">Pilot</button><button role="tab" id="t2" aria-controls="m2" aria-selected="false">Odtwarzanie</button></div>
 <main id="m1" role="tabpanel" aria-labelledby="t1">
 <form id="f"><input id="t" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Wpisz tytuł" aria-label="Tekst na telewizorze"><button>Szukaj</button></form>
@@ -71,12 +73,13 @@ select{width:100%;padding:0 14px;-webkit-appearance:none;appearance:none;text-ov
 <label for="sl">Zatrzymaj film za</label><select id="sl"><option value="0">Nie zatrzymuj</option><option value="15">15 minut</option><option value="30">30 minut</option><option value="45">45 minut</option><option value="60">1 godzinę</option><option value="90">1,5 godziny</option><option value="120">2 godziny</option></select>
 </div></main>
 <script>
-var c=(/[?&]c=(\w+)/.exec(location.search)||[])[1]||'',$=function(i){return document.getElementById(i)},st=$('st'),t=$('t'),chain=Promise.resolve(),pend=0,typed=0,P=null,at=0,drag=0,dead=0,sleepSet=0;
+var c=(/[?&]c=(\w+)/.exec(location.search)||[])[1]||'',$=function(i){return document.getElementById(i)},st=$('st'),t=$('t'),chain=Promise.resolve(),pend=0,typed=0,P=null,at=0,drag=0,dead=0,sleepSet=0,dev='';
+function q(){return'?c='+c+(dev?'&d='+dev:'')}
 function say(m,b){if(st.textContent!==m)st.textContent=m;st.className=b?'bad':''}
 function tv(on){on?say('Połączono z telewizorem'):say('Telewizor nie słucha. Otwórz na nim Kadr przez komputer.',1)}
 function bad(){dead=1;say('Ten kod już nie działa. Zeskanuj nowy z telewizora.',1)}
 function down(){say('Brak połączenia z komputerem. Czy Kadr.bat jest włączony i telefon jest w tym samym Wi-Fi?',1)}
-function send(o){pend++;chain=chain.then(function(){return fetch('/r/send?c='+c,{method:'POST',body:JSON.stringify(o)}).then(function(r){if(r.status===403)return bad();return r.json().then(function(j){tv(j.tv)})},down)}).then(function(){pend--})}
+function send(o){pend++;chain=chain.then(function(){return fetch('/r/send'+q(),{method:'POST',body:JSON.stringify(o)}).then(function(r){if(r.status===403)return bad();return r.json().then(function(j){tv(j.tv)})},down)}).then(function(){pend--})}
 function each(q,f){[].forEach.call(document.querySelectorAll(q),f)}
 each('[data-k]',function(b){
  var k=b.getAttribute('data-k'),d,i,p=0,rep=/^(up|down|left|right|ff|rw)$/.test(k);
@@ -110,16 +113,20 @@ function show(s){
  if(typeof s.text==='string'&&!pend&&Date.now()-typed>1200&&t.value!==s.text)t.value=s.text;
  var was=!!P;P=s.play||null;at=Date.now();$('pl').hidden=!P;$('none').hidden=!!P;
  each('[data-k=pp]',function(b){b.textContent=P&&P.paused?'Odtwórz':'Pauza'});
- if(!P)return;
- if(!was)tab(2);
- $('ti').textContent=P.title;$('ep').textContent=P.ep;bar.max=P.dur||1;bar.disabled=!P.dur;$('nr').hidden=!P.next;$('nx').textContent='Następny: '+P.next;$('nx').style.cssText='overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 14px';
+ var go=!was&&!stay;stay=0;if(!P)return;
+ if(go)tab(2);
+ $('ti').textContent=P.title||'Film';if(P.err)$('ep').title=P.err;$('ep').textContent=P.ep;bar.max=P.dur||1;bar.disabled=!P.dur;$('nr').hidden=!P.next;$('nx').textContent='Następny: '+P.next;$('nx').style.cssText='overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 14px';
  fill($('sb'),[['','Wyłączone']].concat(P.subs),P.sub);$('so').hidden=!P.sub||P.sub[0]==='t';
  $('of').textContent=(P.off>0?'+':'')+String(P.off).replace('.',',').replace('-','−')+' s';$('sz').textContent=P.size+'%';
  $('ao').hidden=P.aud.length<2;fill($('au'),P.aud.map(function(n,i){return[String(i),n]}),String(P.audOn));$('fx').hidden=!P.fix;
  if(Date.now()-sleepSet>3000&&document.activeElement!==$('sl')){var o=$('sl').options[0];if(P.sleep){o.textContent='Nie zatrzymuj (teraz: za '+P.sleep+' min)'}else o.textContent='Nie zatrzymuj';if(!P.sleep)$('sl').value='0'}
  clock()}
-function watch(n){if(dead)return;if(document.hidden)return void setTimeout(function(){watch(-1)},1000);
- fetch('/r/state?c='+c+'&n='+n).then(function(r){if(r.status===403)return bad();if(!r.ok)throw 0;return r.json().then(function(j){tv(j.tv);if(j.n!==n)show(j.s);watch(j.n)})}).catch(function(){down();setTimeout(function(){watch(-1)},3000)})}
+function list(l,d){var s=$('dev');s.hidden=l.length<2;if(dev&&!l.some(function(o){return o[0]===dev}))dev='';fill(s,[['','Automatycznie']].concat(l),dev);
+ if(!dev&&s.options[0]){var on=l.filter(function(o){return o[0]===d})[0];s.options[0].textContent='Automatycznie'+(on?': '+on[1]:'')}}
+$('dev').addEventListener('change',function(){dev=this.value;this.blur();watchN++;stay=1;watch(-1);hi()});
+var watchN=0,stay=0;
+function watch(n){var me=watchN;if(dead)return;if(document.hidden)return void setTimeout(function(){if(me===watchN)watch(-1)},1000);
+ fetch('/r/state'+q()+'&n='+n).then(function(r){if(r.status===403)return bad();if(!r.ok)throw 0;return r.json().then(function(j){if(me!==watchN)return;tv(j.tv);list(j.l||[],j.d||'');show(j.s||{});watch(j.n)})}).catch(function(){if(me!==watchN)return;down();setTimeout(function(){watch(-1)},3000)})}
 function hi(){if(!document.hidden&&!dead)send({hi:1})}
 hi();watch(-1);setInterval(hi,40000);document.addEventListener('visibilitychange',hi);
 </script></body></html>
