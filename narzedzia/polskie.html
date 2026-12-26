@@ -1,0 +1,16 @@
+<!DOCTYPE html><html lang="pl"><meta charset="utf-8"><title>Polskie tytuły</title>
+<!-- Narzedzie do odswiezania polskie.json: szuka tytulow w Cinemeta i wypisuje identyfikatory. -->
+<pre id="o">szukam…</pre>
+<script>
+var S="Ranczo 2006|Ojciec Mateusz 2008|M jak miłość 2000|Na dobre i na złe 1999|Klan 1997|Barwy szczęścia 2007|Pierwsza miłość 2004|Na Wspólnej 2003|Alternatywy 4 1986|Czterdziestolatek 1975|Czterej pancerni i pies 1966|Stawka większa niż życie 1968|Janosik 1974|07 zgłoś się 1976|Zmiennicy 1987|Dom 1980|Noce i dnie 1978|Lalka 1978|Ekstradycja 1995|Świat według Kiepskich 1999|Miodowe lata 1998|Rodzina zastępcza 1999|13 posterunek 1997|Kasia i Tomek 2002|Niania 2005|Magda M. 2005|Czas honoru 2008|Blondynka 2010|Leśniczówka 2018|Stulecie Winnych 2019|Wataha 2014|Belfer 2016|Ślepnąc od świateł 2018|Kruk 2018|Rojst 2018|1670 2023|Wielka woda 2022|Rodzinka.pl 2011|Korona królów 2018|Komisarz Alex 2012|Prawo Agaty 2012|Chyłka 2018|Szadź 2020|Król 2020|Odwróceni 2007|Pitbull 2005|Glina 2003|Kryminalni 2004|Plebania 2000|Złotopolscy 1997|Forst 2024|Wojenne dziewczyny 2017|Przyjaciółki 2012|Lekarze 2012|Druga szansa 2016|Diagnoza 2017|Erynie 2022";
+var M="Sami swoi 1967|Nie ma mocnych 1974|Kochaj albo rzuć 1977|Rejs 1970|Miś 1981|Seksmisja 1984|Vabank 1981|Vabank II 1985|Vinci 2004|Psy 1992|Kiler 1997|Kiler-ów 2-óch 1999|Chłopaki nie płaczą 2000|Kogel-mogel 1988|Galimatias 1989|Znachor 1982|Znachor 2023|Krzyżacy 1960|Potop 1974|Pan Wołodyjowski 1969|Ogniem i mieczem 1999|Pan Tadeusz 1999|Zemsta 2002|Akademia pana Kleksa 1984|Listy do M. 2011|Bogowie 2014|Dzień świra 2002|Ziemia obiecana 1975|Boże Ciało 2019|Ida 2013|Zimna wojna 2018|Katyń 2007|Nigdy w życiu 2004|Wołyń 2016|Planeta singli 2016|Teściowie 2021|Kler 2018|Chłopi 2023|Jak rozpętałem drugą wojnę światową 1970|Testosteron 2007";
+var out=[],q=[];
+[["series",S],["movie",M]].forEach(function(p){p[1].split("|").forEach(function(x){var m=/^(.*) (\d{4})$/.exec(x);q.push([p[0],m[1],+m[2],q.length])})});
+var n=q.length,left=n;
+function go(){var j=q.shift();if(!j)return;
+ fetch("https://v3-cinemeta.strem.io/catalog/"+j[0]+"/top/search="+encodeURIComponent(j[1])+".json").then(function(r){return r.json()}).then(function(r){
+  var l=(r.metas||[]).map(function(m){return{i:m.id,n:m.name,y:parseInt(m.releaseInfo||m.year)||0,c:m.country||"",p:!!m.poster}}).filter(function(m){return Math.abs(m.y-j[2])<=2}).slice(0,3);
+  out[j[3]]=(j[0]==="series"?"s":"f")+" "+j[1]+" "+j[2]+" => "+(l.map(function(m){return m.i+" "+m.n+" "+m.y+(m.c?" ["+m.c+"]":"")+(m.p?"":" BEZ")}).join(" ; ")||"-");
+ },function(e){out[j[3]]=j[1]+" BLAD "+e}).then(function(){left--;document.getElementById("o").textContent=left?"zostało "+left:"GOTOWE\n"+out.join("\n");go()})}
+for(var i=0;i<4;i++)go();
+</script></html>
