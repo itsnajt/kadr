@@ -247,8 +247,30 @@ export function transUrl(u, mode) {
   const v = ['h264'].concat(mode === 'a' && can('hvc1.1.6.L150.90') ? ['h265'] : []);
   return `${cfg.server.replace(/\/+$/, '')}/hlsv2/${Math.random().toString(36).slice(2)}/master.m3u8?mediaURL=${encodeURIComponent(u)}${mode === 'a' ? '' : '&forceTranscoding=1'}${v.map((c) => '&videoCodecs=' + c).join('')}&audioCodecs=aac&maxAudioChannels=2`;
 }
-export const probeAudio = (u) => getJSON(`${cfg.server.replace(/\/+$/, '')}/hlsv2/probe?mediaURL=${encodeURIComponent(u)}`, 30000, true)
-  .then((r) => ((r.streams || []).filter((s) => s.track === 'audio')[0] || {}).codec || '');
+const hls = (u, path) => `${cfg.server.replace(/\/+$/, '')}/hlsv2/${path}?mediaURL=${encodeURIComponent(u)}`;
+export const probeFile = (u) => getJSON(hls(u, 'probe'), 45000, true).then((r) => r.streams || []);
+// napisy zapisane w pliku: serwer dzieli je na kawalki, pobieramy tylko te w poblizu odtwarzanego miejsca
+export function embedded(u, n) {
+  const id = Math.random().toString(36).slice(2), segs = [], cues = [], have = {};
+  let busy = false;
+  const ready = getText(hls(u, `${id}/subtitle${n}.m3u8`), 45000).then((t) => {
+    let at = 0, d = 0;
+    t.split('\n').forEach((l) => { const m = /^#EXTINF:([\d.]+)/.exec(l); if (m) d = +m[1]; else if (l.trim() && l[0] !== '#') { segs.push({ a: at, b: at + d, n: segs.length + 1, st: 0 }); at += d; } });
+    if (!segs.length) throw new Error('brak napisów');
+  });
+  return { cues, ready, near(t, added) {
+    if (busy || !segs.length) return;
+    let i = 0; while (i < segs.length - 1 && segs[i].b <= t) i++;
+    let s = null; for (let j = i; j < Math.min(segs.length, i + 4) && !s; j++) if (segs[j].st >= 0 && segs[j].st < 3) s = segs[j];
+    if (!s) return;
+    busy = true;
+    getText(hls(u, `${id}/subtitle${n}/segment${s.n}.vtt`), 45000).then((v) => {
+      busy = false; s.st = -1;
+      parseSubs(v).forEach((c) => { const k = c[0].toFixed(1) + c[2]; if (!have[k]) { have[k] = 1; cues.push(c); } });
+      cues.sort((p, q) => p[0] - q[0]); added();
+    }, () => { s.st++; setTimeout(() => { busy = false; }, 1500); });
+  } };
+}
 
 // ---------- postep i lista ----------
 export const prog = {

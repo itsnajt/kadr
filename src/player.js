@@ -52,11 +52,14 @@ function label() { const x = X, b = x.btns.items[0], t = x.v.paused ? 'Odtwórz'
 
 // Przegladarka odtwarza obraz bez dzwieku (AC3, DTS) i nie zglasza bledu, wiec sprawdzamy to sami.
 function listenIn() {
-  const x = X, src = x.o.src; if (x.heard === src.key || x.trans || x.hls || !cfg.server || !x.url) return;
+  const x = X, src = x.o.src; if (!cfg.server || !x.url) return;
+  if (x.info !== src.key) { x.info = src.key; x.file = C.probeFile(x.url); x.file.then((l) => { if (X === x && x.o.src === src) inFile(l); }, () => {}); }
+  if (x.heard === src.key || x.trans || x.hls) return;
   x.heard = src.key;
   setTimeout(() => {
     if (X !== x || x.o.src !== src || x.trans || x.v.webkitAudioDecodedByteCount !== 0) return; // undefined albo dzwiek jest
-    C.probeAudio(x.url).then((c) => {
+    x.file.then((l) => {
+      const c = (l.filter((q) => q.track === 'audio')[0] || {}).codec;
       if (X !== x || x.o.src !== src || x.trans || !c) return;
       x.codec = c;
       // telewizor moze dekodowac AC3 sprzetowo poza licznikiem, wiec tam pytamy, chyba ze to juz potwierdzone
@@ -64,6 +67,17 @@ function listenIn() {
       else if (!db.get('mutehint', 0)) { db.set('mutehint', 1); toast('Nie ma dźwięku? Strzałka w dół, Dźwięk, Napraw dźwięk'); }
     }, () => {});
   }, 2500);
+}
+const PICT = /pgs|dvd|dvb|xsub|vobsub/i;
+function inFile(l) {
+  const x = X, subs = l.filter((q) => q.track === 'subtitle');
+  x.sl = x.sl.filter((q) => q.emb == null); x.pict = [];
+  subs.forEach((q, i) => {
+    const lang = C.lang3(q.language), n = q.id != null ? q.id : i;
+    if (PICT.test(q.codec)) x.pict.push(lang); else x.sl.push({ id: 's' + (++sid), emb: n, lang, n: 'w pliku' + (q.title ? ' · ' + C.txt(q.title) : ''), fps: 0 });
+  });
+  x.hasEmb = x.sl.some((q) => q.emb != null);
+  orderSubs();
 }
 function fixAudio(msg) { const x = X; x.trans = 'a'; toast(msg); load(x.o.src, now()); }
 
@@ -204,7 +218,7 @@ function tracks(name) {
 export function remoteState() {
   const x = X, v = x.v, subs = [], aud = [];
   let on = -1, h = [];
-  tracks('textTracks').forEach((q) => subs.push(['t' + q.i, C.langName(q.lang) + ' (w pliku)']));
+  if (!x.hasEmb) tracks('textTracks').forEach((q) => subs.push(['t' + q.i, C.langName(q.lang) + ' (w pliku)']));
   x.sl.slice(0, 40).forEach((q) => subs.push([q.id, C.langName(q.lang) + ' · ' + String(q.n).slice(0, 60)]));
   try { h = x.hls ? x.hls.audioTracks : []; } catch (e) { /* brak */ }
   if (h.length) { h.forEach((t) => aud.push(C.langName(t.lang) + (t.name ? ' · ' + t.name : ''))); on = x.hls.audioTrack; } else tracks('audioTracks').forEach((q) => { aud.push(C.langName(q.lang) + (q.label ? ' · ' + q.label : '')); if (q.on) on = aud.length - 1; });
@@ -236,19 +250,38 @@ function findSubs() {
   const add = (list, a) => {
     if (X !== x) return;
     list.forEach((s) => { if (s && s.url && s.lang != null) x.sl.push({ id: 's' + (++sid), url: s.url, lang: C.lang3(s.lang), n: C.txt(s.movieReleaseName || s.subtitleFileName || s.title || a), fps: s.fpsMilli ? s.fpsMilli / 1000 : 0 }); });
-    const w = {}; words(o.src.file).forEach((q) => { w[q] = 1; });
-    x.sl.forEach((s, i) => { let c = 0; const ws = words(s.n); ws.forEach((q) => { if (w[q]) c++; }); s.k = (s.lang === cfg.sub ? 1e6 : s.lang === 'pol' ? 5e5 : s.lang === 'eng' ? 1e5 : 0) + c * 10 - Math.abs(ws.length - c) - i / 1000; });
-    x.sl.sort((p, q) => q.k - p.k);
-    if (x.panel) x.panel();
-    if (cfg.sub && !x.touched && !x.sub && x.sl[0] && x.sl[0].lang === cfg.sub) useSub(x.sl[0]);
+    orderSubs();
   };
   add(o.src.s.subtitles || [], o.src.addon);
   C.addonsFor('subtitles', type, id).forEach((a) => C.getJSON(`${a.url}/subtitles/${type}/${encodeURIComponent(id)}.json`, 15000, true).then((r) => add(r.subtitles || [], a.name)).catch(() => {}));
+}
+function orderSubs() {
+  const x = X, w = {}; words(x.o.src.file).forEach((q) => { w[q] = 1; });
+  x.sl.forEach((s, i) => {
+    let c = 0; const ws = words(s.n); ws.forEach((q) => { if (w[q]) c++; });
+    // napisy z pliku zawsze pasuja czasowo; "forced" to tylko tlumaczenia obcych kwestii
+    const own = s.emb == null ? 0 : /forced|wymusz|signs|songs/i.test(s.n) ? -5e3 : 5e3;
+    s.k = (s.lang === cfg.sub ? 1e6 : s.lang === 'pol' ? 5e5 : s.lang === 'eng' ? 1e5 : 0) + own + c * 10 - Math.abs(ws.length - c) - i / 1000;
+  });
+  x.sl.sort((p, q) => q.k - p.k);
+  if (x.panel) x.panel();
+  const best = x.sl[0];
+  if (cfg.sub && !x.touched && best && best.lang === cfg.sub && (!x.sub || best.emb != null && x.sub !== best)) useSub(best);
 }
 function useSub(s) {
   const x = X; x.sub = s; x.cues = null; x.subs.textContent = ''; x.off = 0; clearInterval(x.t3);
   tracks('textTracks').forEach((q) => { try { q.t.mode = s && s.track === q.i ? 'showing' : 'disabled'; } catch (e) { /* ok */ } });
   if (!s || s.track != null) return;
+  if (s.emb != null) {
+    const e = C.embedded(x.url, s.emb);
+    e.ready.then(() => {
+      if (X !== x || x.sub !== s) return;
+      x.cues = e.cues; x.ci = 0; let k = 0;
+      const more = () => e.near(Math.max(0, x.v.currentTime - x.off), () => { x.ci = 0; });
+      more(); x.t3 = setInterval(() => { if (++k % 10 === 0) more(); cue(); }, 100);
+    }, () => { if (X === x && x.sub === s) { x.sub = null; x.sl = x.sl.filter((q) => q !== s); toast('Nie udało się wyjąć napisów z pliku'); if (!x.touched) orderSubs(); else if (x.panel) x.panel(); } });
+    return;
+  }
   C.getText(s.url, 20000, true).then((b) => {
     if (X !== x || x.sub !== s) return;
     x.cues = C.parseSubs(C.decodeSubs(b), s.fps); x.ci = 0;
@@ -257,7 +290,7 @@ function useSub(s) {
   }, () => { if (X === x && x.sub === s) { x.sub = null; toast('Nie udało się pobrać napisów'); if (x.panel) x.panel(); } });
 }
 function cue() {
-  const x = X; if (!x || !x.cues || x.v.paused) return;
+  const x = X; if (!x || !x.cues || !x.cues.length || x.v.paused) return;
   const t = x.v.currentTime - x.off, c = x.cues; let i = x.ci;
   if (i >= c.length || c[i][0] > t) i = 0;
   if (t - c[i][0] > 60) { let a = 0, b = c.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (c[m][0] <= t) a = m; else b = m - 1; } i = Math.max(0, a - 2); }
@@ -282,9 +315,9 @@ function subPanel() {
   const x = X, step = (d) => () => { x.off = Math.round((x.off + d) * 10) / 10; x.pdraw(); }, sz = (d) => () => { cfg.size = clamp(Math.round((cfg.size + d) * 100) / 100, 0.6, 2); C.saveCfg(); x.subs.style.fontSize = 5 * cfg.size + 'rem'; x.pdraw(); };
   const top = new Btns([{ t: 'Wcześniej 0,5 s', fn: step(-0.5) }, { t: 'Później 0,5 s', fn: step(0.5) }, { t: 'Mniejsze', fn: sz(-0.1) }, { t: 'Większe', fn: sz(0.1) }], 'chips', 86);
   panel('Napisy', (sub) => {
-    sub.textContent = `Przesunięcie ${String(x.off).replace('.', ',')} s · rozmiar ${Math.round(cfg.size * 100)}%`;
+    sub.textContent = `Przesunięcie ${String(x.off).replace('.', ',')} s · rozmiar ${Math.round(cfg.size * 100)}%` + (x.pict && x.pict.length ? ` · obrazkowe w pliku (${x.pict.map(C.langName).join(', ')}) nie działają` : '');
     const l = [{ b: 'Wyłączone', on: !x.sub, fn: () => { x.touched = true; useSub(null); } }];
-    tracks('textTracks').forEach((q) => l.push({ b: C.langName(q.lang), d: 'W pliku' + (q.label ? ' · ' + q.label : ''), on: x.sub && x.sub.track === q.i, fn: () => { x.touched = true; useSub({ track: q.i }); } }));
+    if (!x.hasEmb) tracks('textTracks').forEach((q) => l.push({ b: C.langName(q.lang), d: 'W pliku' + (q.label ? ' · ' + q.label : ''), on: x.sub && x.sub.track === q.i, fn: () => { x.touched = true; useSub({ track: q.i }); } }));
     x.sl.forEach((s) => l.push({ b: C.langName(s.lang), d: s.n, on: x.sub === s, fn: () => { x.touched = true; useSub(s); } }));
     return l;
   }, top);
