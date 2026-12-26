@@ -8,9 +8,12 @@ from pathlib import Path
 SITE = "https://itsnajt.github.io/kadr/"
 PORT = int(os.environ.get("KADR_PORT", 8080))
 STREMIO = ("127.0.0.1", int(os.environ.get("STREMIO_PORT", 11470)))
-FILES = {"index.html": "text/html; charset=utf-8", "pilot.html": "text/html; charset=utf-8", "dodatki.json": "application/json", "hls.min.js": "text/javascript",
+FILES = {"index.html": "text/html; charset=utf-8", "pilot.html": "text/html; charset=utf-8", "dodatki.json": "application/json", "polskie.json": "application/json", "hls.min.js": "text/javascript",
          "archivo-a.woff2": "font/woff2", "archivo-b.woff2": "font/woff2", "icon-220.png": "image/png", "icon-400.png": "image/png"}
 DIR = Path(__file__).resolve().parent / "kadr-pliki"
+# profile i historia; poza folderem programu, zeby przetrwaly jego aktualizacje
+DATA = Path(os.environ.get("APPDATA") or Path.home() / ".config") / "Kadr" / "dane.json"
+DATA_LOCK = threading.Lock()
 SKIP = {"connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade", "host", "origin", "referer"}
 
 
@@ -422,6 +425,12 @@ class H(BaseHTTPRequestHandler):
                 return self.plain(403)
             m = re.search(r"[?&]n=(-?\d+)", self.path)
             return self.plain(200, json.dumps(wait_state(int(m[1]) if m else -1, self.arg("d"))).encode(), Content_Type="application/json", Cache_Control="no-store")
+        if path == "/r/data":
+            if not self.code_ok():
+                return self.plain(403)
+            with DATA_LOCK:
+                body = DATA.read_bytes() if DATA.is_file() else b"{}"
+            return self.plain(200, body, Content_Type="application/json", Cache_Control="no-store")
         if path == "/r/qr.svg":
             return self.plain(200, qr_svg(self.pilot_url()), Content_Type="image/svg+xml", Cache_Control="no-store")
         if path == "/r/url":
@@ -438,7 +447,7 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path.startswith("/s/"):
             return self.proxy(self.path[2:])
-        if self.path.startswith(("/r/send", "/r/state")):
+        if self.path.startswith(("/r/send", "/r/state", "/r/data")):
             return self.remote()
         self.plain(404)
 
@@ -454,9 +463,9 @@ class H(BaseHTTPRequestHandler):
         return bool(m) and secrets.compare_digest(m[1], CODE)
 
     def remote(self):
-        state = self.path.startswith("/r/state")
+        state, data = self.path.startswith("/r/state"), self.path.startswith("/r/data")
         n = int(self.headers.get("Content-Length") or 0)
-        if n > (60000 if state else 4000):
+        if n > (5000000 if data else 60000 if state else 4000):
             self.close_connection = True
             return self.plain(413)
         raw = self.rfile.read(n)
@@ -468,6 +477,17 @@ class H(BaseHTTPRequestHandler):
             return self.plain(400)
         if not isinstance(e, dict):
             return self.plain(400)
+        if data:
+            try:
+                with DATA_LOCK:
+                    DATA.parent.mkdir(parents=True, exist_ok=True)
+                    tmp = DATA.with_suffix(".tmp")
+                    tmp.write_bytes(raw)
+                    tmp.replace(DATA)
+            except OSError as x:
+                note(f"Nie moge zapisac profili: {x}")
+                return self.plain(500)
+            return self.plain(204)
         if state:
             set_state(self.arg("id"), e, self.client_address[0], self.is_pc())
             return self.plain(204)

@@ -7,7 +7,7 @@ const { $, h, ic, clear, T, cfg, db, prog, mine, hms, toast } = C;
 // ---------- nawigacja ----------
 let root = null, stack = [], railOn = false, railI = 0;
 const top = () => stack[stack.length - 1] || root;
-const NAV = [['home', 'Start', Home], ['find', 'Szukaj', Search], ['film', 'Filmy', () => Browse('movie')], ['tv', 'Seriale', () => Browse('series')], ['star', 'Anime', () => Browse('anime')], ['list', 'Moja lista', Mine], ['set', 'Ustawienia', Settings]];
+const NAV = [['home', 'Start', Home], ['find', 'Szukaj', Search], ['film', 'Filmy', () => Browse('movie')], ['tv', 'Seriale', () => Browse('series')], ['star', 'Anime', () => Browse('anime')], ['list', 'Moja lista', Mine], ['set', 'Ustawienia', Settings], ['user', 'Profil', null]];
 const kept = {};
 let navEls = [], curNav = 0;
 function buildRail() {
@@ -18,9 +18,10 @@ function buildRail() {
   r.addEventListener('mouseenter', () => { if (mouse) rail(true); });
   r.addEventListener('mouseleave', () => { if (railOn) rail(false); });
 }
-function paintRail() { navEls.forEach((a, i) => { a.className = (i === curNav ? 'cur ' : '') + (railOn && i === railI ? 'f' : ''); }); }
+function paintRail() { navEls[7].firstChild.textContent = C.P.cur.name; navEls.forEach((a, i) => { a.className = (i === curNav ? 'cur ' : '') + (railOn && i === railI ? 'f' : ''); }); }
 function rail(on) { railOn = on; if (on) railI = curNav; $('rail').className = on ? 'on' : ''; paintRail(); if (top()) top().focus(!on); }
 function openNav(i, quiet) {
+  if (!NAV[i][2]) { if (railOn) rail(false); picker(); return; }
   while (stack.length) drop();
   if (root) { root.hide(); if (!root.keep) { $('view').removeChild(root.el); delete kept[curNav]; } }
   curNav = i;
@@ -57,6 +58,7 @@ function heroBox() {
     t.textContent = it.name; t.style.display = ''; im.style.display = 'none'; im._u = 0;
     setPic(im, it.logo); if (it.logo && im.complete && im.naturalWidth) im.onload();
     clear(m);
+    if (it.pl && it.logo) it.logo = '';
     if (it.rate) { m.appendChild(h('b', '', '★ ' + it.rate)); m.appendChild(document.createTextNode('   ')); }
     m.appendChild(document.createTextNode([it.rel, it.rt, (it.gen || []).map(genre).join(', '), extra].filter(Boolean).join('  ·  ')));
     p.textContent = it.desc || '';
@@ -73,13 +75,26 @@ function userCats() {
   C.addons().forEach((a) => { if (!a.sys) a.catalogs.forEach((c) => { if (!c.extra.some((x) => x.isRequired) && !(c.extraRequired || []).length) o.push([(c.name || a.name) + ' · ' + a.name, { base: a.url, type: c.type, id: c.id }]); }); });
   return o.slice(0, 14);
 }
+// wiersze zalezne od rodzaju profilu; load/stream zastepuja zwykly katalog
+const own = (t, type, f) => [t, { key: 'pl' + t, load: () => C.polish(type, f) }];
+const subbed = (t, type, n) => [t, { key: 'sub' + type, stream: (cb) => C.subbed(type, n, cb) }];
+const kids = (t, type, g, id) => [t, { base: C.CINE, type, id: id || 'top', ex: { genre: g } }];
+function homeRows() {
+  const k = C.P.cur.kind;
+  if (k === 'pl') return [own('Polskie seriale', 'series'), subbed('Zagraniczne seriale z polskimi napisami', 'series', 60), own('Nowsze polskie seriale', 'series', (y) => y >= 2012), own('Klasyka polskich seriali', 'series', (y) => y < 1990), own('Polskie filmy', 'movie'), subbed('Filmy z polskimi napisami', 'movie', 40), own('Klasyka polskiego kina', 'movie', (y) => y < 1990)];
+  if (k === 'kids') return [kids('Filmy animowane', 'movie', 'Animation'), kids('Seriale animowane', 'series', 'Animation'), kids('Filmy familijne', 'movie', 'Family'), kids('Seriale familijne', 'series', 'Family'), kids('Najwyżej oceniane animacje', 'movie', 'Animation', 'imdbRating')];
+  return ROWS;
+}
+const fetchRow = (c, ex) => (c.load ? c.load() : C.catalog(c, ex));
 const contItems = () => prog.list().slice(0, 20).map((p) => Object.assign({}, p.it, { p: p.dur ? Math.min(1, p.pos / p.dur) : 0, tag: p.s ? `S${p.s} O${p.e}` : p.e ? 'O' + p.e : '' }));
 function Home() {
   const s = new Screen(), hero = heroBox(), inn = h('div', 'in');
   s.keep = true;
   s.el.appendChild(hero.el); s.el.appendChild(h('div', 'rows', inn));
-  let rows = [], sig = null, ht;
-  const sel = (it) => { if (!it || top() !== s) return; clearTimeout(ht); ht = setTimeout(() => { hero.set(it); }, 90); backdrop(it.bg, 'on'); };
+  let rows = [], sig = null, ht, mt, streams = [];
+  // polska lista nie ma opisow, dociagamy je dopiero dla zaznaczonego tytulu
+  const fillDesc = (it) => C.meta(it).then((m) => { const f = C.slim(m, it.type); ['desc', 'rate', 'rt'].forEach((k) => { it[k] = f[k]; }); it.gen = f.gen; const c = s.cur; if (top() === s && c && c.items[c.i] === it) hero.set(it); }, () => { it.desc = ' '; });
+  const sel = (it) => { if (!it || top() !== s) return; clearTimeout(ht); ht = setTimeout(() => { hero.set(it); }, 90); backdrop(it.bg, 'on'); if (it.pl && !it.desc) { clearTimeout(mt); mt = setTimeout(() => fillDesc(it), 500); } };
   const make = (title) => { const v = shelf({ title, ok: (it) => push(Detail(it)), onsel: sel }); v.live = false; v.box.style.display = 'none'; v.box.className = 'row'; inn.appendChild(v.box); return v; };
   const layout = () => {
     const act = s.z.indexOf(s.cur);
@@ -97,26 +112,30 @@ function Home() {
   };
   const build = () => {
     clear(inn); s.zones([], 0);
-    const cont = make('Oglądaj dalej'), my = make('Moja lista'), cache = db.get('home', {});
+    const cont = make('Oglądaj dalej'), my = make('Moja lista'), cache = db.get(C.P.key('home'), {});
+    streams.forEach((x) => x.stop()); streams = [];
     rows = [cont, my]; s.cont = cont; s.my = my;
-    const defs = ROWS.concat(userCats()), store = {};
+    const kind = C.P.cur.kind, defs = homeRows().concat(kind === 'std' ? userCats() : []), store = {};
     let left = defs.length, fail = 0;
     defs.forEach(([t, c]) => {
-      const r = make(t), key = c.base + c.type + c.id; rows.push(r);
+      const r = make(t), key = c.key || c.base + c.type + c.id + (c.ex ? c.ex.genre : ''); rows.push(r);
       let page = 0, busy = false, end = false;
       if (cache[key]) r.set(cache[key]);
       r.more = () => {
         if (busy || end || !r.items.length || !page) return; busy = true;
-        C.catalog(c, { skip: r.items.length }).then((a) => { const ids = {}; r.items.forEach((x) => { ids[x.id] = 1; }); a = a.filter((x) => !ids[x.id]); busy = false; if (!a.length || r.items.length > 300) end = true; else r.set(r.items.concat(a)); }, () => { end = true; });
+        fetchRow(c, { skip: r.items.length }).then((a) => { const ids = {}; r.items.forEach((x) => { ids[x.id] = 1; }); a = a.filter((x) => !ids[x.id]); busy = false; if (!a.length || r.items.length > 300) end = true; else r.set(r.items.concat(a)); }, () => { end = true; });
       };
       if (c.base !== C.CINE && c.base !== C.KITSU || c.id === 'year') end = true;
-      C.catalog(c).then((a) => {
+      const put = (a) => {
         page = 1; const cur = r.items[r.i];
         let i = r.i; if (cur) { const j = a.findIndex((x) => x.id === cur.id); if (j >= 0) i = j; }
         r.set(a, i); store[key] = a.slice(0, 24); sync();
-      }, () => { fail++; if (cache[key]) store[key] = cache[key]; }).then(() => {
+      };
+      let job;
+      if (c.stream) { const x = c.stream((a) => { if (a.length) put(a); }); streams.push(x); job = x.done; } else job = fetchRow(c).then(put);
+      job.then(() => {}, () => { fail++; if (cache[key]) store[key] = cache[key]; }).then(() => {
         if (--left) return;
-        db.set('home', store);
+        db.set(C.P.key('home'), store);
         $('splash').style.display = 'none';
         if (fail === defs.length && !s.z.length) dialog('Brak połączenia', 'Nie udało się pobrać katalogu. Sprawdź internet w telewizorze. Jeśli przed chwilą zmieniałeś DNS do instalacji, ustaw go z powrotem na automatyczny.', [{ t: 'Spróbuj ponownie', fn: build }, { t: 'Zamknij okno' }]);
       });
@@ -146,7 +165,7 @@ function Browse(type) {
   let tok = 0, end = false, busy = false, g = '', id = anime ? 'kitsu-anime-popular' : 'top';
   const grid = new Virt(gridOpt({ more: () => load() }));
   const load = (reset) => {
-    if (reset) { tok++; end = busy = false; grid.set([], 0); msg.textContent = 'Wczytuję…'; }
+    if (reset) { tok++; end = busy = false; grid.set([], 0); msg.textContent = 'Wczytuję…'; if (live) { live.stop(); live = null; } if (id === 'pl' || id === 'sub') { special(); return; } }
     if (busy || end) return; busy = true;
     const my = tok;
     C.catalog({ base, type, id }, { genre: g, skip: grid.items.length || '' }).then((a) => {
@@ -157,9 +176,19 @@ function Browse(type) {
       msg.textContent = grid.items.length ? '' : 'Pusto w tej kategorii.';
     }, (e) => { if (my !== tok) return; busy = false; end = true; if (!grid.items.length) msg.textContent = 'Nie udało się wczytać katalogu: ' + e.message; });
   };
-  const sorts = anime ? [['kitsu-anime-popular', 'Popularne'], ['kitsu-anime-airing', 'Emitowane'], ['kitsu-anime-rating', 'Najlepsze']] : [['top', 'Popularne'], ['imdbRating', 'Najwyżej oceniane']];
-  const chips = new Btns(sorts.map(([k, t], i) => ({ t, s: !i, fn: () => { id = k; g = ''; chips.mark(i); load(true); } }))
-    .concat(GL[type].map((k, i) => ({ t: genre(k), fn: () => { id = sorts[0][0]; g = k; chips.mark(sorts.length + i); load(true); } }))), 'chips');
+  const kind = C.P.cur.kind, extra = anime ? [] : [['pl', 'Polskie'], ['sub', 'Z polskimi napisami']];
+  let live = null;
+  const special = () => {
+    const my = tok; end = true;
+    const put = (a, done) => { if (my !== tok) return; grid.set(a); msg.textContent = a.length ? '' : done ? 'Nic nie znalazłem.' : 'Sprawdzam, które mają polskie napisy…'; };
+    const fail = () => { if (my === tok) msg.textContent = 'Nie udało się wczytać listy.'; };
+    if (id === 'pl') C.polish(type).then((a) => put(a, true), fail); else { live = C.subbed(type, 100, (a) => put(a, false)); live.done.then(() => { if (my === tok && !grid.items.length) msg.textContent = 'Nic nie znalazłem.'; }, fail); }
+  };
+  let sorts = anime ? [['kitsu-anime-popular', 'Popularne'], ['kitsu-anime-airing', 'Emitowane'], ['kitsu-anime-rating', 'Najlepsze']] : [['top', 'Popularne'], ['imdbRating', 'Najwyżej oceniane']];
+  sorts = kind === 'pl' ? extra.concat(sorts) : sorts.concat(extra); if (kind === 'kids' && !anime) g = 'Animation'; else id = sorts[0][0];
+  const base0 = anime ? 'kitsu-anime-popular' : 'top';
+  const chips = new Btns(sorts.map(([k, t], i) => ({ t, s: !i && !g, fn: () => { id = k; g = ''; chips.mark(i); load(true); } }))
+    .concat(GL[type].map((k, i) => ({ t: genre(k), s: k === g, fn: () => { id = base0; g = k; chips.mark(sorts.length + i); load(true); } }))), 'chips');
   const tp = h('div', 'top', chips.el); msg.style.top = '24rem';
   s.el.appendChild(h('div', 'pg', h('h1', 'wide', name), tp, clip(grid, 0, 20.4, 172), msg));
   s.zones([chips, grid], 0);
@@ -193,7 +222,7 @@ function phone() {
 function Search() {
   const s = new Screen(), val = h('span'), q = h('div', 'sq', val, h('i')), msg = h('div', 'msg'); let t, tok = 0;
   const grid = new Virt(gridOpt({ cols: 5, vis: 2.7, w: 24 }));
-  const recent = db.get('find', []);
+  const recent = db.get(C.P.key('find'), []);
   const hint = 'Wpisz tytuł. Wyniki pojawią się same.';
   const run = (v) => {
     v = v.trim(); const my = ++tok;
@@ -201,12 +230,15 @@ function Search() {
     msg.textContent = grid.items.length ? '' : 'Szukam…';
     const srcs = [{ base: C.CINE, type: 'movie', id: 'top' }, { base: C.CINE, type: 'series', id: 'top' }, { base: C.KITSU, type: 'anime', id: 'kitsu-anime-list' }];
     C.addons().forEach((a) => { if (!a.sys) a.catalogs.forEach((c) => { if (c.extra.some((x) => x.name === 'search')) srcs.push({ base: a.url, type: c.type, id: c.id }); }); });
-    const res = []; let left = srcs.length;
+    const res = []; let left = srcs.length, polish = [];
+    const pv = C.plain(v);
+    Promise.all([C.polish('series'), C.polish('movie')]).then((a) => { polish = a[0].concat(a[1]).filter((x) => C.plain(x.name).indexOf(pv) >= 0); }, () => {});
     srcs.forEach((c, i) => C.catalog(c, { search: v }).catch(() => []).then((a) => {
       if (my !== tok) return; res[i] = a; left--;
       const out = [], seen = {}, l = v.toLowerCase();
+      polish.forEach((x) => { seen[x.id] = 1; out.push(x); });
       for (let k = 0; k < 30; k++) for (let j = 0; j < srcs.length; j++) { const it = res[j] && res[j][k]; if (it && !seen[it.id]) { seen[it.id] = 1; out.push(it); } }
-      const hit = (x) => { const n = x.name.toLowerCase(); return n === l ? 0 : n.indexOf(l) === 0 ? 1 : n.indexOf(l) > 0 ? 2 : 3; };
+      const hit = (x) => { const n = x.pl ? C.plain(x.name) : x.name.toLowerCase(), l = x.pl ? pv : v.toLowerCase(); return n === l ? 0 : n.indexOf(l) === 0 ? 1 : n.indexOf(l) > 0 ? 2 : 3; };
       out.forEach((x, k) => { x._k = hit(x) * 1000 + k; });
       out.sort((x, y) => x._k - y._k);
       const keepI = s.cur === grid ? grid.i : 0;
@@ -215,7 +247,7 @@ function Search() {
     }));
   };
   const kb = new Keys({ change: (v) => { val.textContent = v; clearTimeout(t); t = setTimeout(() => run(v), 450); } });
-  const ok = grid.ok; grid.ok = (it) => { const v = kb.v.trim(), r = db.get('find', []).filter((x) => x !== v); if (v) db.set('find', [v].concat(r).slice(0, 5)); ok(it); };
+  const ok = grid.ok; grid.ok = (it) => { const v = kb.v.trim(), r = db.get(C.P.key('find'), []).filter((x) => x !== v); if (v) db.set(C.P.key('find'), [v].concat(r).slice(0, 5)); ok(it); };
   const sugg = new Virt({ axis: 'y', w: 50, h: 5.2, iw: 49.2, ih: 4.6, vis: 3, make: () => h('div', 'cut dim'), fill: (e, x) => { e.style.width = '49rem'; e.style.padding = '.5rem 1.4rem'; e.textContent = x; }, ok: (x) => { kb.v = x; kb.o.change(x); } });
   sugg.set(recent);
   const side = h('div', '', kb.el, sugg.el); kb.el.style.marginBottom = '1.6rem';
@@ -263,7 +295,7 @@ function Detail(it0) {
     if (resume) l.push({ t: 'Od początku', ic: 'restart', fn: () => start(tgt, true) });
     l.push({ t: 'Źródła', ic: 'src', fn: () => Sources(it, tgt, vids, { pick: true }) });
     l.push({ t: mine.has(it.id) ? 'Na liście' : 'Do listy', ic: mine.has(it.id) ? 'check' : 'plus', fn: () => { mine.flip(it); btns.set(label()); } });
-    if (p && !p.hide) l.push({ t: 'Usuń z „Oglądaj dalej”', fn: () => { p.hide = 1; prog.save(); btns.set(label(), 0); toast('Usunięto z „Oglądaj dalej”'); } });
+    if (p && !p.hide) l.push({ t: 'Usuń z „Oglądaj dalej”', fn: () => { p.hide = 1; p.t = Date.now(); prog.save(); btns.set(label(), 0); toast('Usunięto z „Oglądaj dalej”'); } });
     return l;
   };
   const epn = (e) => (e.season ? `S${e.season} O${e.episode}` : `odcinek ${e.episode}`);
@@ -313,6 +345,7 @@ function Detail(it0) {
     if (gone) return;
     const f = C.slim(m, it.type), old = it.type;
     for (const k in f) if (f[k] && (!Array.isArray(f[k]) || f[k].length)) it[k] = f[k];
+    if (it.pl) { it.name = it0.name; it.logo = ''; }
     if (old === 'series' || old === 'movie') it.type = m.type || old;
     hero.set(it); backdrop(it.bg, 'on', true);
     vids = eps = (m.videos || []).filter((v) => v.id && (v.episode != null || v.number != null) && it.type !== 'movie').map((v) => ({ id: v.id, season: v.season || 0, episode: v.episode != null ? v.episode : v.number, name: C.txt(v.name || v.title || 'Odcinek ' + (v.episode || v.number)), over: C.txt(v.overview || v.description), thumb: v.thumbnail || '', released: v.released || v.firstAired }))
@@ -394,7 +427,7 @@ function launch(it, ep, vids, src, list, o) {
   const p = prog.get(it.id), same = p && p.vid === (ep ? ep.id : it.id), pos = same && !(o && o.zero) && p.dur && p.pos / p.dur < 0.92 ? p.pos : 0;
   top().focus(false); $('view').style.display = 'none'; $('rail').style.display = $('clock').style.display = 'none'; freeBackdrop();
   play({ it, ep, vids, src, list, pos,
-    end: () => { $('view').style.display = ''; chrome(); const t = top(); if (t.enter) t.enter(); t.focus(true); },
+    end: () => { if (syncT) pushData(); $('view').style.display = ''; chrome(); const t = top(); if (t.enter) t.enter(); t.focus(true); },
     sources: () => Sources(it, ep, vids, { pick: true }), sourcesFor: (e) => () => Sources(it, e, vids, { pick: true }) });
 }
 
@@ -426,6 +459,52 @@ function typePC(then) {
   });
 }
 const COL = [['#eee600', 'Żółty'], ['#ff9f0a', 'Pomarańczowy'], ['#ff6b5e', 'Koralowy'], ['#30d158', 'Zielony'], ['#64d2ff', 'Błękitny'], ['#f4f4f2', 'Biały']];
+// ---------- profile ----------
+function fresh() { // ekrany zbudowane dla poprzedniego profilu sa nieaktualne
+  while (stack.length) drop();
+  if (root) root.hide();
+  clear($('view')); for (const k in kept) delete kept[k];
+  root = null; curNav = 0; applyLook(); openNav(0);
+}
+function avatar(p) { const a = h('span', 'av', p ? p.name[0].toUpperCase() : '+'); a.style.background = p ? p.col : '#35353f'; if (!p) a.style.color = '#fff'; return a; }
+function picker(first) {
+  $('splash').style.display = 'none';
+  const s = new Screen(), list = C.P.list;
+  const go = (p) => { L.close(); if (p.id === C.P.act && !first) return; C.P.use(p.id); fresh(); };
+  const who = new Btns(list.slice(0, 6).map((p) => ({ n: avatar(p), t: p.name, fn: () => go(p) })), 'wh', 190);
+  who.i = Math.max(0, list.indexOf(C.P.cur)); who.paint();
+  const more = new Btns([list.length < 6 && { t: 'Dodaj profil', ic: 'plus', fn: () => newProfile(() => { L.close(); fresh(); }) }, { t: 'Edytuj zaznaczony', ic: 'set', fn: () => editProfile(list[who.i], () => { L.close(); picker(first); }) }], 'sm', 190);
+  s.zones([who, more], 0);
+  const L = layer(h('div', 'who', h('h2', 'wide', 'Kto ogląda?'), who.el, more.el), s, () => { if (first) { go(C.P.cur); return true; } return false; });
+}
+const kindBtns = (cb) => Object.keys(C.KINDS).map((k) => ({ t: C.KINDS[k][0], fn: () => cb(k) }));
+const kindText = () => Object.keys(C.KINDS).map((k) => C.KINDS[k][0] + ': ' + C.KINDS[k][1].toLowerCase() + '.').join('\n');
+const nameOf = (v) => { v = v.trim().slice(0, 14); return v && v[0].toUpperCase() + v.slice(1); };
+function newProfile(done) {
+  ask('Nazwa profilu', 'Na przykład Rodzice.', '', (v) => {
+    const n = nameOf(v); if (!n) return;
+    dialog('Co pokazywać w profilu ' + n + '?', kindText(), kindBtns((k) => { C.P.use(C.P.add(n, k).id); toast('Utworzono profil ' + n); done(); }));
+  }, true);
+}
+function editProfile(p, done) {
+  const cur = p.id === C.P.act;
+  dialog(p.name, C.KINDS[p.kind][0] + ': ' + C.KINDS[p.kind][1].toLowerCase() + '.', [
+    { t: 'Zmień nazwę', fn: () => ask('Nazwa profilu', '', p.name, (v) => { const n = nameOf(v); if (n) { p.name = n; C.P.touch(p); paintRail(); done(); } }, true) },
+    { t: 'Zmień rodzaj', fn: () => dialog('Co pokazywać w profilu ' + p.name + '?', kindText(), kindBtns((k) => { p.kind = k; if (k === 'pl') { p.set.sub = 'pol'; if (cur) { cfg.sub = 'pol'; C.saveCfg(); } } C.P.touch(p); if (cur) { while (layers.length) layers[layers.length - 1].close(); fresh(); } else done(); })) },
+    C.P.list.length > 1 && { t: 'Usuń', fn: () => dialog('Usunąć profil ' + p.name + '?', 'Zniknie też jego historia i lista.', [{ t: 'Zostaw' }, { t: 'Usuń', fn: () => { C.P.remove(p.id); if (cur) { while (layers.length) layers[layers.length - 1].close(); C.P.use(C.P.list[0].id); fresh(); } else done(); } }]) },
+    { t: 'Zamknij' }].filter(Boolean));
+}
+// wspolny zapis na komputerze, zeby kazde urzadzenie w domu mialo te same profile i historie
+let syncT, syncOn = false;
+const withCode = (f) => C.getText('/r/url', 4000).then((u) => f((/c=(\w+)/.exec(u) || [])[1]));
+const pull = () => withCode((c) => C.getText('/r/data?c=' + c, 6000)).then((t) => { syncOn = true; C.P.merge(JSON.parse(t)); });
+function pushData() {
+  clearTimeout(syncT); syncT = 0; if (!syncOn) return;
+  const act = C.P.act;
+  pull().then(() => { if (C.P.act !== act) C.P.use(act); return withCode((c) => fetch('/r/data?c=' + c, { method: 'POST', body: JSON.stringify(C.P.doc()) })); }).catch(() => {});
+}
+C.P.dirty = () => { if (syncOn && !syncT) syncT = setTimeout(pushData, playing() ? 60000 : 2500); };
+
 function Settings() {
   const s = new Screen(); s.el.appendChild(h('div', 'pg', h('h1', 'wide', 'Ustawienia')));
   const cyc = (k, vals) => () => { const i = vals.findIndex((x) => x[0] === cfg[k]); cfg[k] = vals[(i + 1) % vals.length][0]; C.saveCfg(); applyLook(); draw(); };
@@ -436,7 +515,7 @@ function Settings() {
     make: () => { const e = h('div', 'li'); e.style.cssText = 'width:150rem;height:9.6rem'; e.b = h('b', 'cut'); e.s = h('small', 'cut'); e.r = h('div', 'r'); e.l = h('div', 'l', e.b, e.s); e.appendChild(e.l); e.appendChild(e.r); return e; },
     fill: (e, x) => { e.className = 'li n' + (x.head ? ' head' : ''); e.b.textContent = x.b; e.s.textContent = x.d || ''; e.s.style.display = x.d ? '' : 'none'; e.r.textContent = x.r || ''; e.l.className = 'l' + (x.r ? ' hr' : ''); } });
   const draw = () => {
-    const l = [{ b: 'Dodatki', head: 1 }];
+    const me = C.P.cur, l = [{ b: 'Profil', head: 1 }, { b: me.name, d: C.KINDS[me.kind][0] + '. Jakość, napisy, kolor i historia są osobne dla każdego profilu', r: 'Edytuj', fn: () => editProfile(me, draw) }, { b: 'Zmień lub dodaj profil', d: C.P.list.map((p) => p.name).join(', '), r: 'Otwórz', fn: () => picker() }, { b: 'Dodatki', head: 1 }];
     C.addons().filter((a) => !a.sys).forEach((a) => l.push({ b: a.name, d: a.url.replace(/^https?:\/\//, '').split('/')[0], r: 'Usuń', fn: () => dialog('Usunąć dodatek?', a.name, [{ t: 'Zostaw' }, { t: 'Usuń', fn: () => { cfg.addons = cfg.addons.filter((u) => u !== a.url); C.saveCfg(); draw(); } }]) }));
     l.push({ b: 'Dodaj dodatek', d: 'Dodatki Stremio podają źródła filmów, napisy i katalogi', r: '+', fn: () => addAddon(draw) });
     l.push({ b: 'Komputer', d: 'Pobiera torrenty i konwertuje pliki. Włącz na nim Kadr.bat, a Kadr sam go znajdzie', r: cfg.server ? cfg.server.replace(/^https?:\/\//, '').replace(/\/s$/, '') : 'Szukaj', fn: () => askPC(draw) });
@@ -456,7 +535,7 @@ function Settings() {
       { b: 'Inne', head: 1 },
       { b: 'Telefon jako pilot', d: 'Strzałki, sterowanie filmem i wpisywanie tytułów na telefonie', r: 'Pokaż kod', fn: phone },
       { b: 'Link do instalacji z tą konfiguracją', d: 'Skonfiguruj na komputerze i podaj ten adres w skrypcie, żeby nie pisać pilotem', r: 'Pokaż', fn: share },
-      { b: 'Wyczyść historię oglądania', fn: () => dialog('Wyczyścić historię?', 'Znikną postępy wszystkich filmów i odcinków. Lista zostanie.', [{ t: 'Anuluj' }, { t: 'Wyczyść', fn: () => { prog.all = {}; prog.save(); toast('Historia wyczyszczona'); } }]) },
+      { b: 'Wyczyść historię oglądania', fn: () => dialog('Wyczyścić historię?', `Znikną postępy filmów i odcinków w profilu ${C.P.cur.name}. Lista zostanie.`, [{ t: 'Anuluj' }, { t: 'Wyczyść', fn: () => { C.P.wipe(); toast('Historia wyczyszczona'); } }]) },
       { b: 'O aplikacji', d: 'Kadr 1.0 · silnik ' + ((/Chrome\/(\d+)/.exec(navigator.userAgent) || [])[1] || '?') + ' · ' + innerWidth + '×' + innerHeight });
     v.set(l, Math.max(1, v.i));
   };
@@ -551,18 +630,20 @@ function listen(n) {
 function fit() { document.documentElement.style.fontSize = Math.min(innerWidth / 192, innerHeight / 108) + 'px'; }
 addEventListener('resize', fit); fit();
 const tick = () => { const d = new Date(), m = d.getMinutes(); $('clock').textContent = d.getHours() + ':' + (m < 10 ? '0' : '') + m; setTimeout(tick, 60500 - d.getSeconds() * 1000); };
-C.importLink(); applyLook(); buildRail(); tick();
+C.initProfiles(); const viaHop = C.importProfiles(); C.importLink(); applyLook(); buildRail(); tick();
 const need = () => cfg.addons.some((u) => !db.get('man', {})[u]);
+const many = () => C.P.list.length > 1;
 const go = () => {
-  openNav(0);
   const it = C.openedItem();
+  if (many() && !it && !viaHop && !C.pcBase()) { picker(true); return; }
+  openNav(0);
   if (it) push(Detail(it));
   else autoPC();
 };
 function autoPC() {
   if (location.protocol !== 'https:') return;
   const last = ipOf(cfg.server), idle = () => !layers.length && !playing() && !stack.length;
-  const offer = (t) => dialog(t, 'Torrenty działają tylko przez komputer z włączonym Kadr.bat.', [{ t: 'Połącz', ic: 'play', fn: () => C.hop() }, { t: 'Bez komputera' }]);
+  const offer = (t) => dialog(t, 'Torrenty działają tylko przez komputer z włączonym Kadr.bat.', [{ t: 'Połącz', ic: 'play', fn: () => C.hop() }, { t: 'Bez komputera', fn: () => { if (many()) picker(true); } }]);
   // bez zapisanego komputera szukamy sami tylko na telewizorze, nie u przypadkowego goscia strony
   if (!last) { if (C.pcBase()) offer('Połączyć z komputerem?'); else if (TV && !cfg.server) setTimeout(() => scan({ done: (ip) => { if (ip) { found(ip); if (idle()) offer('Znaleziono komputer'); else toast('Znaleziono komputer. Połączysz się w Ustawieniach.'); } } }), 2500); return; }
   probe(last).then((r) => (r < 0 ? probe('198.51.100.1', 500).then((x) => (x < 0 ? 1 : 0)) : r)).then((r) => {
@@ -573,11 +654,14 @@ function autoPC() {
   });
 };
 const again = () => { if (root === kept[0] && !stack.length && !playing() && !layers.length) root.enter(); };
+const boot = () => {
 if (db.get('file') == null) C.importFile().then(() => (need() ? C.refreshManifests() : 0)).then(go, go);
 else {
   if (need()) C.refreshManifests().then(go, go); else go();
   C.importFile().then((ch) => { if (ch) C.refreshManifests().then(again); else setTimeout(() => C.refreshManifests(), 8000); });
 }
+};
+if (C.viaPC()) Promise.race([pull(), new Promise((ok) => setTimeout(ok, 3000))]).then(boot, boot); else boot();
 // strona podana przez program na komputerze, ale bez zapisanego (albo ze starym) adresem
 if (C.viaPC()) listen(-1);
 else if (location.protocol === 'http:') C.getText('/r/qr.svg', 4000).then((t) => { if (t.indexOf('<svg') !== 0) return; cfg.server = location.origin + '/s'; C.saveCfg(); listen(-1); if (root && root.enter && !stack.length && !layers.length) root.enter(); }, () => {});

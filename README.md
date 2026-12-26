@@ -5,6 +5,7 @@ Lekki odtwarzacz na telewizory VIDAA, obsługiwany pilotem. Korzysta z dodatków
 Strona: https://itsnajt.github.io/kadr/
 
 - `dodatki.json`: lista adresów dodatków wczytywanych przy starcie. Repozytorium jest publiczne, więc bez adresów z kluczem.
+- `polskie.json`: polskie seriale i filmy do profilu „Po polsku”. Identyfikatory można odświeżyć przez `narzedzia/polskie.html`.
 - `CZYTAJ.txt`: instalacja na telewizorze i sterowanie.
 - `komputer/`: program na komputer. Udostępnia Kadr w sieci domowej i łączy go z zainstalowanym Stremio. Windows: `Kadr.bat`, inne systemy: `python3 kadr_pc.py`. Test połączenia: `http://localhost:8080/test`.
 - `pilot.html`: pilot w telefonie. W Kadrze otwartym przez komputer: Szukaj albo Ustawienia > Telefon jako pilot, potem zeskanuj kod.

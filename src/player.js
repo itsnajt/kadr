@@ -33,7 +33,7 @@ export function play(o) {
 
   const on = (n, f) => v.addEventListener(n, () => { if (X === x) f(); });
   on('loadedmetadata', () => { if (x.want > 0 && isFinite(v.duration) || x.want > 0 && x.hls) { v.currentTime = x.want; } x.want = 0; clearTimeout(x.dead); tick(); });
-  on('playing', () => { x.good = true; flag('wait', false); flag('paused', false); clearTimeout(x.dead); label(); listenIn(); });
+  on('playing', () => { x.good = true; flag('wait', false); flag('paused', false); clearTimeout(x.dead); label(); listenIn(); polishAudio(); });
   on('waiting', () => flag('wait', true)); on('seeking', () => flag('wait', true)); on('seeked', () => { if (v.readyState > 2) flag('wait', false); x.ci = 0; });
   on('canplay', () => flag('wait', false));
   on('pause', () => { if (!v.ended && !x.cls.wait) flag('paused', true); label(); save(); });
@@ -239,6 +239,13 @@ export function remoteCmd(e) {
   if (x.panel) x.panel();
 }
 function pickAudio(k) { tracks('audioTracks').forEach((q, j) => { try { q.t.enabled = j === k; } catch (e) { /* tylko do odczytu */ } }); }
+// w profilu "Po polsku" lektor lub dubbing wlacza sie sam, jesli film go ma
+function polishAudio() {
+  const x = X; if (C.P.cur.kind !== 'pl' || x.polished === x.o.src.key + x.trans) return; x.polished = x.o.src.key + x.trans;
+  const pick = (l, on, set) => { const i = l.findIndex((q) => C.lang3(q.lang) === 'pol'); if (i >= 0 && i !== on) { set(i); toast('Włączono polską ścieżkę dźwiękową'); } };
+  if (x.hls) { pick(x.hls.audioTracks || [], x.hls.audioTrack, (i) => { x.hls.audioTrack = i; }); return; }
+  const l = tracks('audioTracks'); pick(l, l.findIndex((q) => q.on), pickAudio);
+}
 function repairAudio() {
   const x = X; if (x.codec) { const m = db.get('mute', []); if (m.indexOf(x.codec) < 0) db.set('mute', m.concat(x.codec)); }
   fixAudio('Naprawiam dźwięk przez komputer');
@@ -253,7 +260,9 @@ function findSubs() {
     orderSubs();
   };
   add(o.src.s.subtitles || [], o.src.addon);
-  C.addonsFor('subtitles', type, id).forEach((a) => C.getJSON(`${a.url}/subtitles/${type}/${encodeURIComponent(id)}.json`, 15000, true).then((r) => add(r.subtitles || [], a.name)).catch(() => {}));
+  Promise.all(C.addonsFor('subtitles', type, id).map((a) => C.getJSON(`${a.url}/subtitles/${type}/${encodeURIComponent(id)}.json`, 15000, true).then((r) => add(r.subtitles || [], a.name)).catch(() => {}))).then(() => {
+    if (C.P.cur.kind === 'pl' && !o.it.pl) setTimeout(() => { if (X === x && !x.sub && !x.touched) toast('Nie znalazłem polskich napisów do tego tytułu'); }, 9000);
+  });
 }
 function orderSubs() {
   const x = X, w = {}; words(x.o.src.file).forEach((q) => { w[q] = 1; });
@@ -266,7 +275,7 @@ function orderSubs() {
   x.sl.sort((p, q) => q.k - p.k);
   if (x.panel) x.panel();
   const best = x.sl[0];
-  if (cfg.sub && !x.touched && best && best.lang === cfg.sub && (!x.sub || best.emb != null && x.sub !== best)) useSub(best);
+  if (cfg.sub && !x.touched && !x.o.it.pl && best && best.lang === cfg.sub && (!x.sub || best.emb != null && x.sub !== best)) useSub(best);
 }
 function useSub(s) {
   const x = X; x.sub = s; x.cues = null; x.subs.textContent = ''; x.off = 0; clearInterval(x.t3);

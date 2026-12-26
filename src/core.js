@@ -6,19 +6,19 @@ export function h(tag, cls, ...kids) {
   for (const k of kids) if (k != null && k !== false) e.appendChild(typeof k === 'object' ? k : document.createTextNode(k));
   return e;
 }
-const P = {
+const PATHS = {
   home: 'M3 11l9-8 9 8M6 9v11h12V9', film: 'M3 5h18v14H3zM8 5v14M16 5v14M3 12h5M16 12h5', tv: 'M3 7h18v13H3zM8 2l4 5 4-5',
   star: 'M12 3l2.7 6 6.3.6-4.800 4.300 1.400 6.300L12 17l-5.600 3.200 1.400-6.300L3 9.600 9.300 9z', find: 'M16 16l5 5M18 10.500a7.500 7.500 0 1 1-15 0 7.500 7.500 0 0 1 15 0z',
   list: 'M6 3h12v18l-6-5-6 5z', set: 'M3 7h10M19 7h2M3 17h2M11 17h10M13 4v6M19 4v6M5 14v6M11 14v6M13 4h6M13 10h6M5 14h6M5 20h6',
   play: 'M7 4l13 8-13 8z', pause: 'M8 5v14M16 5v14', next: 'M5 5l10 7-10 7zM19 5v14', src: 'M4 6h16M4 12h16M4 18h10', sub: 'M3 5h18v14H3zM7 14h4M14 14h3',
   audio: 'M4 9v6h4l6 5V4L8 9zM18 8v8', fit: 'M3 9V4h6M15 4h6v5M21 15v5h-6M9 20H3v-5', check: 'M4 12l5 6L20 6', plus: 'M12 4v16M4 12h16', del: 'M8 5h13v14H8l-6-7zM12 9l5 6M17 9l-5 6', back: 'M20 12H5M11 5l-7 7 7 7', restart: 'M5 5v14M20 5L9 12l11 7z',
-  mark: 'M8 8V3h5M3 3',
+  user: 'M12 12a4.500 4.500 0 1 0 0-9 4.500 4.500 0 0 0 0 9zM4 21c0-5 3.500-7 8-7s8 2 8 7',
 };
 export function ic(n) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   s.setAttribute('viewBox', '0 0 24 24');
   const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  p.setAttribute('d', P[n]);
+  p.setAttribute('d', PATHS[n]);
   if (n === 'play' || n === 'next') p.setAttribute('fill', 'currentColor');
   s.appendChild(p);
   return s;
@@ -50,7 +50,7 @@ export const KITSU = 'https://anime-kitsu.strem.fun';
 export const SUBS = 'https://opensubtitles-v3.strem.io';
 const DEF = { addons: [], server: '', tmdb: '', res: '1080', cam: true, auto: false, autoNext: true, sub: 'pol', size: 1, ac: '#eee600', lite: false };
 export const cfg = Object.assign({}, DEF, db.get('cfg', {}));
-export const saveCfg = () => db.set('cfg', cfg);
+export const saveCfg = () => { db.set('cfg', cfg); if (prof) prof.keep(); };
 
 // konfiguracja przekazana w linku (#c=...), importowana raz na dany link
 const b64 = (s) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -64,8 +64,8 @@ export const shareLink = () => location.href.split('#')[0] + cfgHash();
 // Strona https nie moze czytac z komputera po http, ale moze na niego przejsc.
 export const pcBase = () => { const m = /^(http:\/\/[^/]+)\/s$/.exec(cfg.server); return location.protocol === 'https:' && m ? m[1] : ''; };
 export function hop(it) {
-  const o = it && { id: it.id, type: it.type, name: it.name, poster: it.poster, bg: it.bg, logo: it.logo, desc: it.desc, rel: it.rel, rt: it.rt, gen: it.gen, rate: it.rate };
-  location.href = pcBase() + '/index.html' + cfgHash() + (o ? '&o=' + b64(JSON.stringify(o)) : '');
+  const o = it && { id: it.id, type: it.type, name: it.name, poster: it.poster, bg: it.bg, logo: it.logo, desc: it.desc, rel: it.rel, rt: it.rt, gen: it.gen, rate: it.rate, pl: it.pl };
+  location.href = pcBase() + '/index.html' + cfgHash() + '&p=' + b64(JSON.stringify({ l: prof.list, a: prof.act })) + (o ? '&o=' + b64(JSON.stringify(o)) : '');
 }
 export function openedItem() {
   const m = /&o=([\w-]+)/.exec(location.hash);
@@ -199,10 +199,12 @@ export function parseStream(s, a) {
   if (has(all, /\b(dv|dovi|dolby.?vision)\b/i)) o.tags.push('Dolby Vision');
   if (has(all, /\bhdr/i)) o.tags.push('HDR');
   if (has(all, /\b(x265|h\.?265|hevc)\b/i)) o.tags.push('HEVC');
+  o.pl = has(all, /\b(pl|polish|polski|lektor|dubbing|pldub|plsub|napisy)\b|🇵🇱/i);
+  if (o.pl) o.tags.unshift('PL');
   o.warn = [];
   if (has(all, /\bav1\b/i)) o.warn.push('AV1');
   if (has(all, /\bdts\b|dts-?hd|truehd/i) && !has(all, /\b(aac|ddp?|e?ac-?3|atmos)\b/i)) o.warn.push('dźwięk DTS/TrueHD');
-  if (o.tags[0] === 'Dolby Vision' && /\.mp4\b/i.test(all)) o.warn.push('DV w MP4');
+  if (o.tags.indexOf('Dolby Vision') >= 0 && /\.mp4\b/i.test(all)) o.warn.push('DV w MP4');
   o.cam = has(all, /\b(cam|camrip|hdcam|ts|hdts|telesync|telecine|scr|screener)\b/i) && !/\.ts\b/i.test(bh.filename || '');
   o.ok = !!(s.url && /^https?:/.test(s.url)) || !!(s.infoHash && cfg.server);
   o.why = s.infoHash && !s.url ? (cfg.server ? 'torrent' : 'wymaga serwera strumieni') : s.ytId || s.externalUrl ? 'tylko poza aplikacją' : '';
@@ -212,7 +214,7 @@ export function parseStream(s, a) {
 }
 export function rank(list) {
   const want = +cfg.res;
-  const sc = (o) => (o.ok ? 1000 : 0) - o.warn.length * 120 - (o.cam ? 400 : 0) + (o.s.url ? 60 : 0)
+  const sc = (o) => (o.ok ? 1000 : 0) - o.warn.length * 120 - (o.cam ? 400 : 0) + (o.s.url ? 60 : 0) + (o.pl && prof.cur.kind === 'pl' ? 90 : 0)
     + (o.res === want ? 200 : o.res && o.res < want ? 100 - (want - o.res) / 40 : 20) + Math.min(o.seed, 50) / 2 - (o.gb > 25 ? 40 : 0);
   return list.map((o, i) => [sc(o), i, o]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).map((x) => x[2]);
 }
@@ -274,11 +276,11 @@ export function embedded(u, n) {
 
 // ---------- postep i lista ----------
 export const prog = {
-  all: db.get('prog', {}),
+  all: {},
   list() { return Object.keys(this.all).map((k) => this.all[k]).filter((p) => p.vid && !p.hide).sort((a, b) => b.t - a.t); },
   get(id) { return this.all[id]; },
   put(it, ep, pos, dur) {
-    const p = this.all[it.id] || { it: { id: it.id, type: it.type, name: it.name, poster: it.poster, bg: it.bg, logo: it.logo, desc: it.desc, rel: it.rel, rt: it.rt, gen: it.gen, rate: it.rate }, w: {} };
+    const p = this.all[it.id] || { it: { id: it.id, type: it.type, name: it.name, poster: it.poster, bg: it.bg, logo: it.logo, desc: it.desc, rel: it.rel, rt: it.rt, gen: it.gen, rate: it.rate, pl: it.pl }, w: {} };
     p.vid = ep ? ep.id : it.id; p.s = ep ? ep.season : 0; p.e = ep ? ep.episode : 0; p.pos = pos; p.dur = dur; p.t = Date.now(); p.hide = 0;
     if (dur && pos / dur >= 0.92) { p.w[p.vid] = 1; if (!ep) p.hide = 1; }
     this.all[it.id] = p;
@@ -286,17 +288,111 @@ export const prog = {
     if (ks.length > 80) { ks.sort((a, b) => this.all[a].t - this.all[b].t); delete this.all[ks[0]]; }
     this.save();
   },
-  save() { db.set('prog', this.all); },
+  save() { db.set(prof.key('prog'), this.all); prof.dirty(); },
 };
 export const mine = {
-  all: db.get('mine', []),
+  all: [],
   has(id) { return this.all.some((x) => x.id === id); },
   flip(it) {
     if (this.has(it.id)) this.all = this.all.filter((x) => x.id !== it.id);
-    else this.all.unshift({ id: it.id, type: it.type, name: it.name, poster: it.poster, bg: it.bg, logo: it.logo, desc: it.desc, rel: it.rel, rt: it.rt, gen: it.gen, rate: it.rate });
-    db.set('mine', this.all);
+    else this.all.unshift({ id: it.id, type: it.type, name: it.name, poster: it.poster, bg: it.bg, logo: it.logo, desc: it.desc, rel: it.rel, rt: it.rt, gen: it.gen, rate: it.rate, pl: it.pl });
+    db.set(prof.key('mine'), this.all); db.set(prof.key('mineT'), Date.now()); prof.dirty();
   },
 };
+
+// ---------- profile ----------
+const PK = ['res', 'auto', 'autoNext', 'sub', 'size', 'ac'];
+export const KINDS = { std: ['Zwykły', 'Popularne filmy, seriale i anime'], pl: ['Po polsku', 'Polskie seriale i filmy oraz zagraniczne z polskimi napisami'], kids: ['Bajki i familijne', 'Animacje i filmy dla całej rodziny'] };
+const COLS = ['#eee600', '#64d2ff', '#ff6b5e', '#30d158', '#ff9f0a', '#f4f4f2'];
+const pkey = (id, k) => (id === 'p0' ? k : k + '.' + id); // pierwszy profil przejmuje dotychczasowe dane
+let prof = null;
+export function initProfiles() {
+  prof = P;
+  P.all = db.get('prof', null) || [{ id: 'p0', name: 'Ja', kind: 'std', col: COLS[0], set: {}, t: 1 }];
+  P.act = db.get('act', 'p0'); if (!P.cur) P.act = P.list[0].id;
+  if (!Object.keys(P.cur.set || {}).length) { P.cur.set = {}; PK.forEach((k) => { P.cur.set[k] = cfg[k]; }); }
+  P.load();
+}
+export const P = {
+  all: [], act: 'p0', dirty() {},
+  get list() { return this.all.filter((p) => !p.del); },
+  get cur() { const a = this.act; return this.list.filter((p) => p.id === a)[0]; },
+  key(k) { return pkey(this.act, k); },
+  load() { prog.all = db.get(this.key('prog'), {}); mine.all = db.get(this.key('mine'), []); },
+  store() { db.set('prof', this.all); db.set('act', this.act); },
+  keep() { const p = this.cur, s = {}; PK.forEach((k) => { s[k] = cfg[k]; }); if (JSON.stringify(p.set) !== JSON.stringify(s)) { p.set = s; p.t = Date.now(); this.store(); this.dirty(); } },
+  use(id) {
+    this.act = id; const p = this.cur;
+    PK.forEach((k) => { cfg[k] = p.set[k] !== undefined ? p.set[k] : DEF[k]; });
+    this.store(); db.set('cfg', cfg); this.load();
+  },
+  add(name, kind) {
+    const n = this.list.length, p = { id: 'p' + Date.now().toString(36), name, kind, col: COLS[n % COLS.length], set: kind === 'pl' ? { sub: 'pol' } : {}, t: Date.now() };
+    p.set.ac = p.col; this.all.push(p); this.store(); this.dirty(); return p;
+  },
+  touch(p) { p.t = Date.now(); this.store(); this.dirty(); },
+  remove(id) { const p = this.all.filter((x) => x.id === id)[0]; p.del = 1; ['prog', 'mine', 'mineT', 'find', 'home'].forEach((k) => { try { localStorage.removeItem('kadr.' + pkey(id, k)); } catch (e) { /* ok */ } }); this.touch(p); },
+  wipe() { prog.all = {}; this.cur.clr = Date.now(); prog.save(); this.touch(this.cur); },
+  // wspolny zapis na komputerze: nowszy wpis wygrywa, osobno dla kazdego tytulu
+  doc() { const o = { prof: this.all, data: {} }; this.list.forEach((p) => { o.data[p.id] = { prog: db.get(pkey(p.id, 'prog'), {}), mine: db.get(pkey(p.id, 'mine'), []), mineT: db.get(pkey(p.id, 'mineT'), 0) }; }); return o; },
+  merge(o) {
+    if (!o || !Array.isArray(o.prof)) return;
+    o.prof.forEach((r) => {
+      if (!r || !/^p\w+$/.test(r.id) || !KINDS[r.kind]) return;
+      const i = this.all.findIndex((p) => p.id === r.id);
+      if (i < 0) this.all.push(r); else if ((r.t || 0) > (this.all[i].t || 0)) this.all[i] = r;
+    });
+    if (!this.cur) this.act = this.list[0].id;
+    this.list.forEach((p) => {
+      const d = (o.data || {})[p.id]; if (!d) return;
+      const a = db.get(pkey(p.id, 'prog'), {});
+      for (const k in d.prog) if (!a[k] || d.prog[k].t > a[k].t) a[k] = d.prog[k];
+      if (p.clr) for (const k in a) if (a[k].t < p.clr) delete a[k];
+      db.set(pkey(p.id, 'prog'), a);
+      if (d.mineT > db.get(pkey(p.id, 'mineT'), 0)) { db.set(pkey(p.id, 'mine'), d.mine); db.set(pkey(p.id, 'mineT'), d.mineT); }
+    });
+    this.use(this.act);
+  },
+};
+export function importProfiles() { // z adresu, przy przejsciu z GitHub Pages na komputer
+  const m = /&p=([\w-]+)/.exec(location.hash);
+  if (!m) return false;
+  try {
+    const o = JSON.parse(unb64(m[1])); P.merge({ prof: o.l }); if (P.list.some((p) => p.id === o.a)) P.use(o.a);
+    try { history.replaceState(history.state, '', location.href.replace(m[0], '')); } catch (e) { /* ok */ }
+    return true;
+  } catch (e) { return false; }
+}
+
+// ---------- polskie tytuly i napisy ----------
+const MH = 'https://images.metahub.space/';
+let plP;
+export function polish(type, f) {
+  plP = plP || getJSON('polskie.json', 10000).catch((e) => { plP = null; throw e; });
+  return plP.then((d) => (d[type] || []).filter((x) => !f || f(x[2])).map((x) => ({ id: x[0], type, name: x[1], poster: `${MH}poster/small/${x[0]}/img`, bg: `${MH}background/medium/${x[0]}/img`, logo: '', desc: '', rel: String(x[2]), rt: '', gen: [], rate: '', pl: 1 })));
+}
+const DIA = { ą: 'a', ć: 'c', ę: 'e', ł: 'l', ń: 'n', ó: 'o', ś: 's', ź: 'z', ż: 'z' };
+export const plain = (s) => String(s).toLowerCase().replace(/[ąćęłńóśźż]/g, (c) => DIA[c]);
+// popularne tytuly, do ktorych naprawde istnieja polskie napisy; wynik pamietamy, zeby pytac raz
+export function subbed(type, max, onPart) {
+  const seen = db.get('plsub', {}), day = Math.floor(Date.now() / 864e5);
+  let dead = false;
+  const page = (sk) => catalog({ base: CINE, type, id: 'top' }, sk ? { skip: sk } : {});
+  const p = page(0).then((a) => (max > a.length ? page(a.length).then((b) => a.concat(b), () => a) : a)).then((l) => {
+    const ids = {}; l = l.filter((x) => !ids[x.id] && (ids[x.id] = 1)).slice(0, max);
+    const known = (x) => { const s = seen[x.id]; return s && day - s[1] < (s[0] ? 60 : 7) ? s[0] : -1; };
+    const emit = () => { if (!dead) onPart(l.filter((x) => known(x) === 1)); };
+    const q = l.filter((x) => known(x) < 0); let done = 0;
+    emit();
+    const next = () => {
+      const x = q.shift(); if (!x || dead) return Promise.resolve();
+      return getJSON(`${SUBS}/subtitles/${type}/${x.id}${type === 'series' ? ':1:1' : ''}.json`, 15000, true).then((r) => { seen[x.id] = [(r.subtitles || []).some((s) => lang3(s.lang) === 'pol') ? 1 : 0, day]; }, () => {})
+        .then(() => { if (++done % 6 === 0) { db.set('plsub', seen); emit(); } return next(); });
+    };
+    return Promise.all([next(), next(), next()]).then(() => { db.set('plsub', seen); emit(); });
+  });
+  return { done: p, stop() { dead = true; } };
+}
 
 // ---------- napisy ----------
 const strip = (s) => txt(s.replace(/<[^>]*>/g, '').replace(/\{[^}]*\}/g, '')).trim();

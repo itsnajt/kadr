@@ -156,3 +156,13 @@ svg{display:block;width:1em;height:1em;fill:none;stroke:currentColor;stroke-widt
 #toast.on{transform:translate3d(-50%,0,0)}
 #splash{position:absolute;left:0;top:0;width:100%;height:100%;background:#0b0b10;display:flex;align-items:center;justify-content:center;font-size:14rem;color:var(--ac)}
 .lite *{transition:none!important}
+
+/* profile */
+.who{position:absolute;left:0;top:0;width:100%;height:100%;background:#0b0b10;text-align:center;padding-top:20rem}
+.who h2{font-size:6rem;margin-bottom:7rem}
+.who .hl.wh{width:auto}
+.who .hl.wh a{width:26rem;height:32rem;line-height:1.3;padding:3rem 1rem 0;margin:0 1.2rem;background:none;border-radius:1.4rem;overflow:hidden;text-overflow:ellipsis;font-size:2.8rem;position:static}
+.who .hl.wh a small{display:block;font-size:2rem;font-weight:500;color:#a9a9b2}
+.who .hl.wh.f a.f{background:#23232e;color:#fff;box-shadow:inset 0 0 0 .45rem var(--ac)}
+.av{display:block;width:17rem;height:17rem;line-height:17rem;margin:0 auto 1.8rem;border-radius:50%;color:#0b0b10;font-size:8rem;font-weight:800;font-stretch:118%;text-align:center}
+.who .hl.sm{position:absolute;left:0;width:100%;bottom:12rem}

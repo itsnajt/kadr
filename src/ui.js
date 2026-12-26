@@ -92,7 +92,7 @@ export class Btns {
     this.items = items.filter(Boolean); this.i = clamp(i == null ? this.i : i, 0, Math.max(0, this.items.length - 1));
     clear(this.inn);
     this.els = this.items.map((b, j) => {
-      const a = h('a', b.s ? 's' : '', b.ic && ic(b.ic), b.t);
+      const a = h('a', b.s ? 's' : '', b.n, b.ic && ic(b.ic), b.t);
       a.addEventListener('click', () => { this.pick && this.pick(this); this.i = j; this.paint(); b.fn(b); });
       this.inn.appendChild(a); return a;
     });
@@ -135,7 +135,7 @@ export class Keys {
     this.rows = (u ? URLS : ABC).map((s) => s.split('').map((ch) => ({ t: this.up ? ch.toUpperCase() : ch, fn: () => this.type(this.up ? ch.toUpperCase() : ch), w: 1 })));
     this.rows.push(u
       ? [{ t: this.up ? 'abc' : 'ABC', w: 2, fn: () => { this.up = !this.up; this.build(); this.focus(true); } }, { t: 'https://', w: 3, fn: () => this.type('https://') }, { t: 'http://', w: 2, fn: () => this.type('http://') }, { ic: 'del', w: 2, fn: () => this.bs() }, { t: 'Gotowe', w: 3, fn: () => this.o.done(this.v) }]
-      : [{ t: 'spacja', w: 2, fn: () => this.type(' ') }, { ic: 'del', w: 2, fn: () => this.bs() }, { t: 'czyść', w: 2, fn: () => { this.v = ''; this.o.change(''); } }]);
+      : [{ t: 'spacja', w: 2, fn: () => this.type(' ') }, { ic: 'del', w: 2, fn: () => this.bs() }, this.o.done ? { t: 'Gotowe', w: 2, fn: () => this.o.done(this.v) } : { t: 'czyść', w: 2, fn: () => { this.v = ''; this.o.change(''); } }]);
     this.rows.forEach((row, r) => { let x = 0; row.forEach((k, c) => {
       k.x = x; k.el = h('a', '', k.ic ? ic(k.ic) : k.t);
       const s = k.el.style; s.left = x * W + 'rem'; s.top = r * H + 'rem'; s.width = k.w * W - 0.8 + 'rem'; s.height = s.lineHeight = H - 0.8 + 'rem';
@@ -239,10 +239,10 @@ export function dialog(title, text, btns, extra) {
   b.set(btns.map((x) => ({ t: x.t, ic: x.ic, fn: () => { if (!x.keep) L.close(); if (x.fn) x.fn(); } })));
   return L;
 }
-export function ask(title, hint, value, cb) {
+export function ask(title, hint, value, cb, abc) {
   const s = new Screen(), sp = h('span'), kv = h('div', 'kv', sp, h('i'));
   const draw = (v) => { sp.textContent = v; kv.className = 'kv' + (v.length < 56 ? ' fit' : ''); };
-  const k = new Keys({ value, url: true, change: draw, done: (v) => { L.close(); cb(v.trim()); } });
+  const k = new Keys({ value, url: !abc, change: draw, done: (v) => { L.close(); cb(v.trim()); } });
   draw(value || ''); s.zones([k]); s.kb = k;
   s.raw = (e) => rawType(e, k);
   const L = layer(h('div', '', h('div', 'shade'), h('div', 'box', h('h2', 'wide', title), h('p', '', hint), kv, k.el)), s);
