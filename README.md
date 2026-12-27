@@ -31,4 +31,4 @@ Osobna strona do YouTube na pilota: https://itsnajt.github.io/kadr/tuba/. Używa
 
 ## yt
 
-Kopia projektu [N1TR00C-n1tr0-247ad](https://github.com/N1TR00C/N1TR00C-n1tr0-247ad) (GPL-3.0; na bazie NicholasBly/youtube-webos i webwurm/vidaa-ytb) dla telewizorów VIDAA: https://itsnajt.github.io/kadr/yt/index.html. Zmiany: polskie napisy startowe, domyślnie pełne animacje, automatyczny wybór połączenia, opcje w Ustawieniach YouTube (na wzór [TizenTube](https://github.com/reisxd/TizenTube), GPL-3.0). Projekt nieoficjalny, niezwiązany z YouTube.
+Kopia projektu [N1TR00C-n1tr0-247ad](https://github.com/N1TR00C/N1TR00C-n1tr0-247ad) (GPL-3.0; na bazie NicholasBly/youtube-webos i webwurm/vidaa-ytb) dla telewizorów VIDAA: https://itsnajt.github.io/kadr/yt/index.html. Zmiany: polskie napisy startowe, szybszy start i lżejsze ustawienia domyślne, automatyczny wybór połączenia, opcje w Ustawieniach YouTube (na wzór [TizenTube](https://github.com/reisxd/TizenTube), GPL-3.0). Projekt nieoficjalny, niezwiązany z YouTube.

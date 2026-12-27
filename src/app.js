@@ -7,7 +7,8 @@ const { $, h, ic, clear, T, cfg, db, prog, mine, hms, toast } = C;
 // ---------- nawigacja ----------
 let root = null, stack = [], railOn = false, railI = 0;
 const top = () => stack[stack.length - 1] || root;
-const NAV = [['home', 'Start', Home], ['find', 'Szukaj', Search], ['film', 'Filmy', () => Browse('movie')], ['tv', 'Seriale', () => Browse('series')], ['star', 'Anime', () => Browse('anime')], ['list', 'Moja lista', Mine], ['set', 'Ustawienia', Settings], ['user', 'Profil', null], ['yt', 'YouTube', null, () => { toast('Otwieram YouTube…'); location.href = 'https://itsnajt.github.io/kadr/yt/index.html?back=' + encodeURIComponent(location.href.split(/[?#]/)[0]); }]];
+const NAV = [['home', 'Start', Home], ['find', 'Szukaj', Search], ['film', 'Filmy', () => Browse('movie')], ['tv', 'Seriale', () => Browse('series')], ['star', 'Anime', () => Browse('anime')], ['list', 'Moja lista', Mine], ['set', 'Ustawienia', Settings], ['user', 'Profil', null], ['yt', 'YouTube', null, openYT]];
+function openYT() { toast('Otwieram YouTube…'); location.href = 'https://itsnajt.github.io/kadr/yt/index.html?back=' + encodeURIComponent(location.href.split(/[?#]/)[0]); }
 const kept = {};
 let navEls = [], curNav = 0;
 function buildRail() {
@@ -631,6 +632,8 @@ function listen(n) {
 function fit() { document.documentElement.style.fontSize = Math.min(innerWidth / 192, innerHeight / 108) + 'px'; }
 addEventListener('resize', fit); fit();
 const tick = () => { const d = new Date(), m = d.getMinutes(); $('clock').textContent = d.getHours() + ':' + (m < 10 ? '0' : '') + m; setTimeout(tick, 60500 - d.getSeconds() * 1000); };
+const direct = /&p=|&w=1|&o=|#kadr/.test(location.hash); // przejscie z innej strony Kadru albo powrot z YouTube
+if (location.hash === '#kadr') try { history.replaceState(history.state, '', location.href.split('#')[0]); } catch (e) { /* zostaje */ }
 C.initProfiles(); const viaHop = C.importProfiles(); C.importLink(); applyLook(); buildRail(); tick();
 const need = () => cfg.addons.some((u) => !db.get('man', {})[u]);
 const many = () => C.P.list.length > 1;
@@ -685,6 +688,30 @@ function startPC(go) {
   addEventListener('pageshow', (e) => { if (e.persisted && !dead) begin(false); });
   begin(!(nav && nav.type === 2));
 }
+// Pierwszy ekran na telewizorze: YouTube wlacza sie sam, chyba ze ktos ruszy pilotem i wybierze cos innego.
+function startYT(next) {
+  $('splash').style.display = 'none';
+  const s = new Screen(), t = h('h2', 'wide', 'YouTube'), d = h('p'), btns = new Btns([], 'sm', 190);
+  const el = h('div', 'st yt', h('div', 'lk', $('splash').firstChild.cloneNode(true), h('span', '', ic('yt'))), t, d, h('div', 'bar', h('i')), btns.el);
+  let timer, end = 0, dead = false;
+  const halt = () => { clearInterval(timer); el.className = 'st yt'; d.textContent = 'Wybierz, co włączyć'; };
+  const start = () => { halt(); d.textContent = 'Otwieram…'; openYT(); };
+  const other = () => { if (dead) return; dead = true; halt(); L.close(); next(); };
+  const list = () => [{ t: 'YouTube', ic: 'play', fn: start }, { t: 'Filmy i seriale', ic: 'film', fn: other }, { t: db.get('noyt') ? 'Włączaj YouTube sam' : 'Nie włączaj sam', fn: () => { db.set('noyt', db.get('noyt') ? 0 : 1); halt(); btns.set(list()); toast(db.get('noyt') ? 'Od teraz Kadr zapyta, co włączyć' : 'Od teraz YouTube włączy się sam'); } }];
+  btns.set(list()); s.zones([btns]);
+  const L = layer(el, s, () => { other(); return true; }), key = L.key;
+  L.key = (k) => { if (k !== 'ok') halt(); return key(k); };
+  addEventListener('pageshow', (e) => { if (e.persisted && !dead) halt(); });
+  const nav = performance.navigation; halt();
+  if (db.get('noyt') || nav && nav.type === 2) return;
+  // w czasie odliczania pobieramy pliki, zeby potem ruszyl od razu
+  const yt = 'https://itsnajt.github.io/kadr/yt/', warm = (u, f) => { const x = new XMLHttpRequest(); x.open('GET', yt + u); if (f) x.onload = () => f(x.responseText.trim()); x.send(); }, pc = h('link');
+  pc.rel = 'preconnect'; pc.href = 'https://www.youtube.com'; document.head.appendChild(pc);
+  warm('index.html'); warm('version.txt', (v) => { if (/^[\w.-]{1,20}$/.test(v)) ['boot.js', 'userScript.js'].forEach((n) => warm(n + '?v=' + v)); });
+  end = Date.now() + 5000; el.className = 'st yt run';
+  const step = () => { const n = Math.ceil((end - Date.now()) / 1000); if (n > 0) d.textContent = 'Włączy się za ' + n + ' s'; else start(); };
+  step(); timer = setInterval(step, 200);
+}
 const again = () => { if (root === kept[0] && !stack.length && !playing() && !layers.length) root.enter(); };
 const boot = () => {
 if (db.get('file') == null) C.importFile().then(() => (need() ? C.refreshManifests() : 0)).then(go, go);
@@ -693,7 +720,11 @@ else {
   C.importFile().then((ch) => { if (ch) C.refreshManifests().then(again); else setTimeout(() => C.refreshManifests(), 8000); });
 }
 };
+const main = () => {
 if (C.viaPC()) Promise.race([pull(), new Promise((ok) => setTimeout(ok, 3000))]).then(boot, boot); else if (location.protocol === 'https:' && (C.lastPC() || TV && !cfg.server && !db.get('nopc'))) startPC(boot); else boot();
+};
+const onTV = TV || Object.keys(window).some((k) => /^(Hisense_|vidaa)/i.test(k)); // na komputerze YouTube w tej postaci nie dziala
+if (onTV && !direct) startYT(main); else main();
 // strona podana przez program na komputerze, ale bez zapisanego (albo ze starym) adresem
 if (C.viaPC()) listen(-1);
 else if (location.protocol === 'http:') C.getText('/r/qr.svg', 4000).then((t) => { if (t.indexOf('<svg') !== 0) return; cfg.server = location.origin + '/s'; C.saveCfg(); listen(-1); if (root && root.enter && !stack.length && !layers.length) root.enter(); }, () => {});

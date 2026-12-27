@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=1920, height=1080, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>YT</title>
+<link rel="preconnect" href="https://www.youtube.com">
+<link rel="preconnect" href="https://i.ytimg.com">
 <style>
   html, body { margin:0; width:100%; height:100%; background:#0f0f0f; overflow:hidden; }
   #splash { position:absolute; left:0; top:0; right:0; bottom:0; display:flex; flex-direction:column;
@@ -28,7 +30,7 @@
   <div id="probe"></div>
 </div>
 <script>
-// Zmienione 27.12.2026 wzgledem https://github.com/N1TR00C/N1TR00C-n1tr0-247ad (0.7.69, GPL-3.0): polskie napisy, domyslnie pelne animacje
+// Zmienione 27.12.2026 wzgledem https://github.com/N1TR00C/N1TR00C-n1tr0-247ad (0.7.69, GPL-3.0): polskie napisy, automatyczny wybor polaczenia, przyspieszony start
 (function () {
   'use strict';
   var VERSION = '0.7.69';
@@ -37,7 +39,7 @@
   var search = window.location.search || '';
   var debug = /[?&]debug=1(&|$)/.test(search);
   var perf = /[?&]n1trodebug=1(&|$)/.test(search);
-  var uiMode = ((/[?&]mode=(full|memory|animation)(&|$)/.exec(search) || [])[1]) || 'full';
+  var uiMode = ((/[?&]mode=(full|memory|animation)(&|$)/.exec(search) || [])[1]) || 'animation';
   // Powrot do Kadru po wyjsciu z YouTube; tylko adres Kadru na GitHub Pages albo w sieci domowej
   var back = '';
   try { back = decodeURIComponent((/[?&]back=([^&]+)/.exec(search) || [])[1] || ''); } catch (e) {}
@@ -72,15 +74,17 @@
     statusEl.className = isErr ? 'err' : '';
     statusEl.innerHTML = text;
   }
-  var strategy = {}, strategyName = '-';
+  var strategy = {}, strategyName = '-', saved = false;
+  var NET = 'kadr-yt-net'; // zapamietany sposob polaczenia; boot.js kasuje go, gdy przestanie dzialac
   function patchHtml(html) {
     html = html.replace(/(\s(?:src|href|action))="\/(?!\/)/g, '$1="' + YT + '/');
     var v = '?v=' + (liveVersion || VERSION);
     var head =
       '<meta id="app-viewport" name="viewport" content="width=1920, height=1080, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />' +
+      '<link rel="preconnect" href="https://i.ytimg.com"><link rel="preconnect" href="https://yt3.ggpht.com"><link rel="preconnect" href="https://www.gstatic.com">' +
       '<style>yt-debug-watermark, [idomkey="lazy-debug-watermark"] { display: none !important; }</style>' +
       (strategy.noReferrer ? '<meta name="referrer" content="no-referrer">' : '') +
-      '<script>window.__N1TR0_CFG__=' + JSON.stringify({ debug: debug, version: liveVersion || VERSION, uiMode: uiMode, strategy: strategy, strategyName: strategyName, back: back }) + ';<\/script>' +
+      '<script>window.__N1TR0_CFG__=' + JSON.stringify({ debug: debug, version: liveVersion || VERSION, uiMode: uiMode, strategy: strategy, strategyName: strategyName, saved: saved, home: base + 'index.html', back: back }) + ';<\/script>' +
       '<script src="' + base + 'boot.js' + v + '"><\/script>';
     var tail =
       '<script charset="utf-8" src="' + base + 'userScript.js' + v + '"><\/script>' +
@@ -95,11 +99,9 @@
     if (!liveVersion) { withVersion(function () { start(html); }); return; }
     setStatus('Uruchamiam YouTube…');
     var page = patchHtml(html);
-    setTimeout(function () {
-      document.open();
-      document.write(page);
-      document.close();
-    }, 50);
+    document.open();
+    document.write(page);
+    document.close();
   }
   var probeEl = document.getElementById('probe');
   function esc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
@@ -116,6 +118,7 @@
   }
   // Test polaczenia przy kazdym starcie: rozne telewizory przepuszczaja rozne sposoby. Wygrywa pierwszy dzialajacy z listy.
   function probe(html) {
+    if (!debug) try { var m = JSON.parse(localStorage.getItem(NET) || 'null'); if (m && m.n && m.s) { strategy = m.s; strategyName = m.n; saved = true; return start(html); } } catch (e) {}
     var key = (/"INNERTUBE_API_KEY":"([^"]+)"/.exec(html) || [])[1] || '';
     var ver = (/"INNERTUBE_CLIENT_VERSION":"([^"]+)"/.exec(html) || [])[1] || '7.20261202.16.00';
     var visitor = (/"VISITOR_DATA":"([^"]+)"/.exec(html) || [])[1] || '';
@@ -156,11 +159,11 @@
       if (!left) none();
     }
     function table() { return variants.map(function (v) { return '<span class="' + (v.ok ? 'ok' : 'no') + '">' + esc(v.name) + ': ' + esc(v.res || '-') + '</span>'; }).join('\n'); }
-    function go(v) { over = true; strategy = v.s; strategyName = v.name; if (debug) probeEl.innerHTML = table(); setTimeout(function () { start(html); }, debug ? 6000 : 0); }
+    function go(v) { over = true; strategy = v.s; strategyName = v.name; try { localStorage.setItem(NET, JSON.stringify({ n: v.name, s: v.s })); } catch (e) {} if (debug) probeEl.innerHTML = table(); setTimeout(function () { start(html); }, debug ? 6000 : 0); }
     function none() {
       over = true; probeEl.innerHTML = table();
       setStatus('YouTube nie przyjmuje zapytań z tego telewizora. Zrób zdjęcie tego ekranu.<br>OK = spróbuj ponownie' + (back ? ', Wstecz = wróć do Kadru' : ''), true);
-      document.onkeydown = function (e) { if (e.keyCode === 13) { document.onkeydown = null; probeEl.innerHTML = ''; tries = 0; load(); } else if (back && (e.keyCode === 8 || e.keyCode === 27 || e.keyCode === 461)) location.replace(back); };
+      document.onkeydown = function (e) { if (e.keyCode === 13) { document.onkeydown = null; probeEl.innerHTML = ''; tries = 0; load(); } else if (back && (e.keyCode === 8 || e.keyCode === 27 || e.keyCode === 461)) location.replace(back + '#kadr'); };
     }
   }
   var probeN = 0;
@@ -189,7 +192,7 @@
     setStatus('Brak dostępu do youtube.com (' + reason + ').<br>' +
       'Uruchom to z listy aplikacji (zainstalowane przez vidaa_sideload.py albo hisense://debug),<br>' +
       'a nie w przeglądarce telewizora. Sprawdź internet. OK = spróbuj ponownie.', true);
-    document.onkeydown = function (e) { if (e.keyCode === 13) { tries = 0; document.onkeydown = null; load(); } else if (back && (e.keyCode === 8 || e.keyCode === 27 || e.keyCode === 461)) location.replace(back); };
+    document.onkeydown = function (e) { if (e.keyCode === 13) { tries = 0; document.onkeydown = null; load(); } else if (back && (e.keyCode === 8 || e.keyCode === 27 || e.keyCode === 461)) location.replace(back + '#kadr'); };
   }
   function load() {
     setStatus(tries ? statusEl.innerHTML : 'Wczytuję YouTube…');
