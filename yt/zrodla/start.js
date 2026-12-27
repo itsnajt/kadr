@@ -94,7 +94,7 @@ function klDraw(){
   var r=n[KL.col];KL.h.textContent=r.title,KL.meta.textContent=r.lines.concat(r.live?"Na żywo":r.dur||[]).filter(Boolean).join(" · ");
   (KL.navEls||[]).forEach(function(e,t){e.className="kl-tab"+(t===KL.navHome?" kl-cur":"")+("nav"===KL.zone&&t===KL.navI?" kl-f":"")});
   var o=(KL.navEls||[])[KL.navI];if(o&&KL.shown){var a=KL.navBox.clientWidth,i=KL.navIn.scrollWidth,u=Math.max(0,Math.min(i-a,o.offsetLeft+o.offsetWidth/2-a/2));KL.navIn.style.transform="translate3d("+-Math.round("nav"===KL.zone?u:0)+"px,0,0)"}
-  KL.cards.style.opacity=KL.wait?.35:1,KL.ask.style.display="ask"===KL.zone?"block":"none",KL.askB.forEach(function(e,t){e.className="kl-btn"+(t===KL.askI?" kl-f":"")});
+  KL.cards.style.opacity=KL.wait?.35:1,KL.navBox.style.display=KL.nav.length?"":"none",KL.ask.style.display="ask"===KL.zone?"block":"none",KL.askB.forEach(function(e,t){e.className="kl-btn"+(t===KL.askI?" kl-f":"")});
   clearTimeout(KL.bgT),KL.shown&&(KL.bgT=setTimeout(function(){klBack(r)},KL.bg?380:0));
 }
 function klBack(e){ // duze zdjecie zmieniamy dopiero, gdy pilot sie zatrzyma
