@@ -4,7 +4,7 @@ const code = ipcRenderer.sendSync('skrypt');
 function run() {
   webFrame.executeJavaScript(`(function(){
     window.__YOUTUBE_PLATFORM__='vidaa';
-    try{var k='ytaf-configuration';if(!localStorage.getItem(k))localStorage.setItem(k,JSON.stringify({n1troUiMode:'animation',forcePreviews:'force_off',enableTrackingBlock:true,removeBlackBorders:false,upgradeThumbnails:false,shortcut_key_0:'config_menu'}));}catch(e){}
+    try{var k='ytaf-configuration';if(!localStorage.getItem(k))localStorage.setItem(k,JSON.stringify({n1troUiMode:'full',forcePreviews:'force_on',enableTrackingBlock:true,removeBlackBorders:false,upgradeThumbnails:false,shortcut_key_0:'config_menu'}));}catch(e){}
   })();\n` + code + '\n;0').catch((e) => console.error('skrypt', e));
 }
 if (code) { // skrypt potrzebuje <body>; wchodzimy, gdy tylko sie pojawi

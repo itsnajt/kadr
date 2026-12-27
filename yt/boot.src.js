@@ -12,19 +12,10 @@
   if (cfg.back) { var toKadr = function () { w.location.replace(cfg.back + '#kadr'); }; ['close', 'Hisense_Exit', 'Hisense_CloseApp'].forEach(function (n) { try { if (n === 'close' || typeof w[n] === 'function') w[n] = toKadr; } catch (e) {} }); }
   var menuCfg = {};
   try { menuCfg = JSON.parse(localStorage.getItem('ytaf-configuration') || '{}') || {}; } catch (e) {}
-  // Jednorazowo: ustawienia pod plynne dzialanie. Potem kazde z nich mozna zmienic w opcjach.
-  try {
-    if (localStorage.getItem('kadr-yt-opt') !== '1') {
-      menuCfg.n1troUiMode = 'animation'; // bez ozdobnych animacji
-      menuCfg.forcePreviews = 'force_off'; // bez filmikow grajacych na liscie
-      menuCfg.enableTrackingBlock = true; // mniej zapytan w tle; historia ogladania zostaje
-      menuCfg.removeBlackBorders = false; menuCfg.upgradeThumbnails = false;
-      localStorage.setItem('ytaf-configuration', JSON.stringify(menuCfg));
-      localStorage.setItem('kadr-yt-opt', '1');
-    }
-  } catch (e) {}
+  // Jednorazowo: wyglad jak w zwyklym YouTube. Reszte tego samego ustawia userScript.js (kadr-yt-look).
+  if (!localStorage.getItem('kadr-yt-look')) { menuCfg.n1troUiMode = 'full'; menuCfg.enableTrackingBlock = true; try { localStorage.setItem('ytaf-configuration', JSON.stringify(menuCfg)); } catch (e) {} }
   var urlMode = (/[?&]mode=(full|memory|animation)(&|$)/.exec(w.location.search || '') || [])[1];
-  cfg.uiMode = urlMode || (/^(full|memory|animation)$/.test(menuCfg.n1troUiMode || '') ? menuCfg.n1troUiMode : 'animation');
+  cfg.uiMode = urlMode || (/^(full|memory|animation)$/.test(menuCfg.n1troUiMode || '') ? menuCfg.n1troUiMode : 'full');
   var showInfo = !!(cfg.debug || menuCfg.n1troInfoBox);
   var strat = cfg.strategy || {};
   var stats = { apiOk: 0, apiFail: 0, last: '', errors: [], relay: 'startet', relayed: 0, fonts: 0 };

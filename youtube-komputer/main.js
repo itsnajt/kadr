@@ -2,7 +2,7 @@
 // Zabezpieczenia przegladarki zostaja wlaczone: strona dziala pod wlasnym adresem, w piaskownicy, bez dostepu do komputera.
 const { app, BrowserWindow, session, ipcMain, net } = require('electron');
 const fs = require('fs'), path = require('path');
-const START = 'https://www.youtube.com/tv#/?env_isLimitedAnimation=1&env_enableWebSpeech=1&env_enableVoice=1'; // te same ustawienia co na telewizorze (yt/boot.src.js)
+const START = 'https://www.youtube.com/tv#/?env_forceFullAnimation=1&env_enableWebSpeech=1&env_enableVoice=1'; // te same ustawienia co na telewizorze (yt/boot.src.js)
 const UA = 'Mozilla/5.0 (Linux; NetCast; U) AppleWebKit/537.31 (KHTML, like Gecko) Chrome/87.0.4280.88 Safari/537.31 SmartTV/10.0';
 const yt = (u) => { try { const x = new URL(u); return x.protocol === 'https:' && x.hostname === 'www.youtube.com' && /^\/tv(\/|$)/.test(x.pathname); } catch (e) { return false; } };
 let script = fs.readFileSync(path.join(__dirname, 'userScript.js'), 'utf8');

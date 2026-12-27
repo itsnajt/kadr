@@ -39,7 +39,7 @@
   var search = window.location.search || '';
   var debug = /[?&]debug=1(&|$)/.test(search);
   var perf = /[?&]n1trodebug=1(&|$)/.test(search);
-  var uiMode = ((/[?&]mode=(full|memory|animation)(&|$)/.exec(search) || [])[1]) || 'animation';
+  var uiMode = ((/[?&]mode=(full|memory|animation)(&|$)/.exec(search) || [])[1]) || 'full';
   // Powrot do Kadru po wyjsciu z YouTube; tylko adres Kadru na GitHub Pages albo w sieci domowej
   var back = '';
   try { back = decodeURIComponent((/[?&]back=([^&]+)/.exec(search) || [])[1] || ''); } catch (e) {}
