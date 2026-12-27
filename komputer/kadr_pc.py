@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Kadr na komputerze: udostepnia strone w sieci domowej i laczy ja ze Stremio.
 Tylko biblioteka standardowa. Uruchom: python kadr_pc.py  (Ctrl+C konczy)"""
-import array, base64, glob, hashlib, http.client, json, math, operator, os, queue, re, secrets, shutil, socket, struct, subprocess, sys, threading, time, urllib.parse, urllib.request, webbrowser
+import array, base64, bisect, collections, glob, hashlib, http.client, json, math, operator, os, queue, re, secrets, select, shutil, socket, struct, subprocess, sys, threading, time, urllib.parse, urllib.request, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = (2026, 12, 27, 3)  # wieksza liczba = program zaktualizuje sie sam
+VERSION = (2026, 12, 27, 5)  # wieksza liczba = program zaktualizuje sie sam
 SITE = os.environ.get("KADR_SITE", "https://itsnajt.github.io/kadr/")
 PORT = int(os.environ.get("KADR_PORT", 8080))
 STREMIO = ("127.0.0.1", int(os.environ.get("STREMIO_PORT", 11470)))
@@ -493,13 +493,19 @@ def self_test():
         return st == 200, "wersja " + str((json.loads(b).get("values") or {}).get("serverVersion", "?")) if st == 200 else f"kod {st}"
 
     def create():
-        body = json.dumps({"torrent": {"infoHash": h}, "guessFileIdx": {}})
+        body = json.dumps({"torrent": {"infoHash": h}, "guessFileIdx": {}, **OPTS})
         st, b = call("POST", f"/{h}/create", body, {"Content-Type": "application/json"}, 60)
         return st == 200, f"kod {st}, osob: {json.loads(b).get('peers', '?')}" if st == 200 else f"kod {st}"
 
     def data():
         st, b = call("GET", f"/{h}/0", headers={"Range": "bytes=0-299999"}, timeout=90)
         return st in (200, 206) and len(b) > 0, f"kod {st}, pobrano {len(b) // 1024} KB"
+
+    def speed():
+        s = json.loads(call("GET", "/stats.json", timeout=10, limit=20000000)[1])
+        l = [f"{k[:6]}: {(v.get('downloadSpeed') or 0) / 1e6:.1f} MB/s, osob {v.get('peers')} z {v.get('unique')}" for k, v in s.items() if v]
+        v = json.loads(call("GET", "/settings", timeout=5)[1])["values"]
+        return True, (" | ".join(l) or "nic nie pobiera") + f" | konwersji naraz {v.get('transcodeConcurrency')}, wysylanie wylaczone"
 
     def probe():
         u = urllib.parse.quote(f"http://127.0.0.1:{STREMIO[1]}/{h}/0", safe="")
@@ -508,6 +514,7 @@ def self_test():
 
     if step("Stremio", settings) and step("Torrent", create) and step("Pobieranie", data):
         step("Konwersja", probe)
+    step("Torrenty teraz", speed)
     return "\n".join(out)
 
 
@@ -515,7 +522,7 @@ def self_test():
 # Stremio zamienia kazdy plik na osobne kawalki obrazu i dzwieku. Skladamy z nich jedna liste,
 # a przesuniecie dzwieku robimy zmiana znacznika czasu w kawalkach, bez ponownego kodowania.
 def local_url(u):
-    return re.sub(r"^http://[^/]+/s/", f"http://127.0.0.1:{STREMIO[1]}/", u)
+    return re.sub(r"^http://[^/]+/s/", f"http://127.0.0.1:{PORT}/s/", u)
 
 
 def sget(path, timeout=120):
@@ -531,16 +538,48 @@ def sget(path, timeout=120):
         c.close()
 
 
-def allow_two():
-    """Stremio domyslnie obsluguje jedna konwersje naraz, a dzwiek i napisy z pliku to juz dwie i wylaczaja sie nawzajem.
-    Tylko przy starcie: zapis ustawien uruchamia w Stremio czyszczenie pamieci podrecznej, a to psuloby trwajacy film."""
-    if json.loads(sget("/settings", 10)).get("values", {}).get("transcodeConcurrency", 1) >= 4:
+def prepare():
+    """Raz po starcie. Fabrycznie Stremio robi jedna konwersje naraz, wiec napisy z pliku wylaczaly dzwiek
+    tego samego filmu. Zamykamy tez torrenty otwarte wczesniej, bo dzialaja jeszcze bez naszych parametrow."""
+    want = {"transcodeConcurrency": 4, "btDownloadSpeedSoftLimit": 100000000, "btDownloadSpeedHardLimit": 200000000}  # fabrycznie 2,6 i 3,7 MB/s, za malo na 4K
+    have = json.loads(sget("/settings", 10)).get("values", {})
+    if any(have.get(k) != v for k, v in want.items()):
+        c = http.client.HTTPConnection(*STREMIO, timeout=10)
+        c.request("POST", "/settings", json.dumps(want), {"Content-Type": "application/json"})
+        c.getresponse().read()
+        c.close()
+    sget("/removeAll", 10)
+
+
+# ---------- parametry torrentow ----------
+# Stremio pozwala je podac tylko przy otwieraniu torrenta, wiec pilnujemy, zeby kazdy otwieral ten program.
+OPTS = {
+    "uploads": 0,  # nic nie wysylamy innym
+    "buffer": 150000000,  # pobieraj tylko to, co zaraz bedzie potrzebne, a nie caly film
+}
+OPTS.update(json.loads(os.environ.get("KADR_OPTS", "{}")))
+KNOWN, KNOWN_LOCK = {}, collections.defaultdict(threading.Lock)
+
+
+def ensure(h, trackers=()):
+    """Otwiera torrent z naszymi parametrami, jesli Stremio jeszcze go nie ma."""
+    h = h.lower()
+    if time.time() - KNOWN.get(h, 0) < 5:
         return
-    c = http.client.HTTPConnection(*STREMIO, timeout=10)
-    c.request("POST", "/settings", json.dumps({"transcodeConcurrency": 4}), {"Content-Type": "application/json"})
-    c.getresponse().read()
-    c.close()
-    note("Ustawiono w Stremio zamiane kilku plikow naraz (transcodeConcurrency = 4)")
+    with KNOWN_LOCK[h]:
+        if json.loads(sget(f"/{h}/stats.json", 10)) is None:
+            open_torrent(h, {"peerSearch": {"sources": list(trackers), "min": 40, "max": 150}} if trackers else {})
+        KNOWN[h] = time.time()
+
+
+def open_torrent(h, body):
+    c = http.client.HTTPConnection(*STREMIO, timeout=120)
+    try:
+        c.request("POST", f"/{h}/create", json.dumps({"torrent": {"infoHash": h}, "guessFileIdx": False, **body, **OPTS}), {"Content-Type": "application/json"})
+        r = c.getresponse()
+        return r.status, r.read()
+    finally:
+        c.close()
 
 
 def boxes(b, a=0, end=None):
@@ -716,18 +755,67 @@ def align(q):
 
 
 def watch():
-    was = None
+    was, bad = None, 0
     while True:
         ok = stremio_ok()
-        if ok != was:
-            if ok and was is None:
+        bad = 0 if ok else bad + 1
+        if ok and was is not True:
+            if was is None:
                 try:
-                    allow_two()
+                    prepare()
                 except (OSError, ValueError, http.client.HTTPException):
                     pass
-            note("Stremio: polaczone." if ok else "Stremio: nie dziala. Wlacz Stremio (stremio.com), polacze sie samo.")
-            was = ok
+            note("Stremio: polaczone.")
+            was = True
+        elif bad == 4 or not ok and was is None and bad == 1:  # chwilowe zajecie to nie awaria
+            note("Stremio: nie dziala. Probuje je uruchomic." if find_stremio() else "Stremio: nie dziala. Wlacz Stremio (stremio.com), polacze sie samo.")
+            was = False
+            if find_stremio():
+                start_stremio()
         time.sleep(5)
+
+
+# Po przewinieciu telewizor prosi najpierw o obraz, a o dzwiek dopiero, gdy obraz przyjdzie. Do tego czasu
+# konwersja dzwieku pobiera dalej stare miejsce i zabiera lacze. Przestawiamy ja od razu.
+HLS, HLS_LOCK = {}, threading.Lock()
+
+
+def hls_list(path, text):
+    m = re.match(r"/hlsv2/(\w+)/((?:video|audio)\d+)\.m3u8\?(.*)", path)
+    if not m:
+        return
+    at, starts = 0.0, []
+    for l in text.splitlines():
+        if l.startswith("#EXTINF:"):
+            starts.append(at)
+            at += float(l[8:].split(",")[0])
+    with HLS_LOCK:
+        while len(HLS) > 20:
+            HLS.pop(next(iter(HLS)))
+        HLS.setdefault(m[1], {})[m[2]] = [starts, m[3], 0]
+
+
+def hls_seek(path):
+    m = re.match(r"/hlsv2/(\w+)/(video\d+)/segment(\d+)\.m4s", path)
+    with HLS_LOCK:
+        d = HLS.get(m[1]) if m else None
+        v = d and d.get(m[2])
+        if not v:
+            return
+        n, last = int(m[3]), v[2]
+        v[2] = n
+        if n in (last, last + 1) or not 0 < n <= len(v[0]):
+            return
+        t = v[0][n - 1]
+        todo = [f"/hlsv2/{m[1]}/{k}/segment{max(1, bisect.bisect_right(a[0], t))}.m4s?{a[1]}" for k, a in d.items() if k.startswith("audio")]
+
+    def get(u):
+        try:
+            sget(u, 60)
+        except (OSError, http.client.HTTPException):
+            pass
+    for u in todo:
+        threading.Thread(target=get, args=(u,), daemon=True).start()
 
 
 class H(BaseHTTPRequestHandler):
@@ -863,14 +951,92 @@ class H(BaseHTTPRequestHandler):
             push_event(e, self.arg("d"))
         self.plain(200, json.dumps({"tv": bool(alive())}).encode(), Content_Type="application/json", Cache_Control="no-store")
 
+    def stream(self, path):
+        """Film z torrenta. Prosba "od X do konca" (bytes=X-) dopisuje w Stremio kolejne zadanie pobrania calego
+        pliku, ktore nigdy nie znika: po chwili sa ich dziesiatki, zabieraja lacze i zatykaja procesor.
+        Podajemy wiec zawsze koniec zakresu, a gdy odtwarzacz sie rozlaczy, od razu zwalniamy tez Stremio."""
+        me, rng = self.connection, (self.headers.get("Range") or "bytes=0-").strip()
+        up = socket.create_connection(STREMIO, timeout=10)
+        try:
+            up.settimeout(None)
+            if rng.endswith("-"):
+                rng += "9007199254740991"
+            up.sendall(f"{self.command} {path} HTTP/1.1\r\nHost: 127.0.0.1:{STREMIO[1]}\r\nRange: {rng}\r\nConnection: close\r\n\r\n".encode("latin-1"))
+            head, t = b"", time.time()
+            while b"\r\n\r\n" not in head:
+                if self.gone(up, me):
+                    return
+                b = up.recv(65536)
+                if not b:
+                    raise OSError("Stremio przerwalo")
+                head += b
+            head, _, body = head.partition(b"\r\n\r\n")
+            lines = head.decode("latin-1").split("\r\n")
+            code = int(lines[0].split()[1])
+            if code >= 400 or time.time() - t > 3:
+                note(f"torrent {path[1:9]}: kod {code} po {time.time() - t:.0f} s")
+            whole = code == 206 and not self.headers.get("Range")  # odtwarzacz nie prosil o zakres
+            out = ["HTTP/1.1 200 OK" if whole else lines[0]]
+            for l in lines[1:]:
+                k = l.split(":")[0].lower()
+                if k not in SKIP and not (whole and k == "content-range"):
+                    out.append(l)
+            me.sendall(("\r\n".join(out) + "\r\nConnection: close\r\n\r\n").encode("latin-1") + body)
+            while self.command != "HEAD":
+                if self.gone(up, me):
+                    return
+                b = up.recv(262144)
+                if not b:
+                    return
+                me.sendall(b)
+                LAST[0] = time.time()
+        finally:
+            up.close()
+
+    @staticmethod
+    def gone(up, me):
+        """Czeka na dane ze Stremio. Zwraca True, gdy odtwarzacz sie w tym czasie rozlaczyl."""
+        while True:
+            ready = select.select([up, me], [], [], 60)[0]
+            if me in ready:
+                try:
+                    if not me.recv(1, socket.MSG_PEEK):
+                        return True
+                except OSError:
+                    return True
+                if up not in ready:  # odtwarzacz cos dosyla, nie nasza sprawa
+                    time.sleep(.05)
+            if up in ready:
+                return False
+
     def proxy(self, path):
         LAST[0] = time.time()
         n = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(n) if n else None
-        c = http.client.HTTPConnection(*STREMIO, timeout=120)
         sent, t = False, time.time()
-        # konwersja: niech Stremio czyta plik bezposrednio, a nie przez ten program
-        path = re.sub(r"(mediaURL=)http%3A%2F%2F[^&]*?%2Fs%2F", rf"\g<1>http%3A%2F%2F127.0.0.1%3A{STREMIO[1]}%2F", path)
+        try:
+            m = re.match(r"/([0-9a-fA-F]{40})/(create|-?\d+)", path)
+            if m and m[2] == "create" and body:
+                b = {**json.loads(body), **OPTS}
+                if not any(str(x).startswith("tracker:") for x in (b.get("peerSearch") or {}).get("sources") or ()):
+                    b.pop("peerSearch", None)  # dodatek nie podal trackerow: Stremio uzyje wlasnej listy
+                body = json.dumps(b).encode()
+                KNOWN[m[1].lower()] = time.time()
+            elif m and self.command == "GET":
+                ensure(m[1], urllib.parse.parse_qs(path.partition("?")[2]).get("tr", ()))
+                return self.stream(path)
+            elif path.startswith("/hlsv2/"):
+                m = re.search(r"mediaURL=[^&]*?%2F([0-9a-fA-F]{40})%2F-?\d+([^&]*)", path)
+                if m:
+                    ensure(m[1], urllib.parse.parse_qs(urllib.parse.unquote(m[2]).lstrip("?")).get("tr", ()))
+        except (OSError, ValueError, http.client.HTTPException):
+            if self.wfile.closed or path.startswith('/') and re.match(r'/[0-9a-fA-F]{40}/-?\d+', path):
+                return  # odtwarzacz sie rozlaczyl albo Stremio nie dziala
+        c = http.client.HTTPConnection(*STREMIO, timeout=120)
+        # konwersja tez czyta torrent przez ten program, bo to on pilnuje zakresow (patrz stream)
+        path = re.sub(r"(mediaURL=)http%3A%2F%2F[^&]*?%2Fs%2F", rf"\g<1>http%3A%2F%2F127.0.0.1%3A{PORT}%2Fs%2F", path)
+        hls_seek(path)
+        plist = [] if re.match(r"/hlsv2/\w+/\w+\.m3u8", path) else None
         what = "konwersja" if "/hlsv2/" in path else "torrent " + path.strip("/")[:8]
         self.close_connection = True
         try:
@@ -890,7 +1056,11 @@ class H(BaseHTTPRequestHandler):
             while self.command != "HEAD":
                 b = r.read1(262144)
                 if not b:
+                    if plist and r.status == 200:
+                        hls_list(path, b"".join(plist).decode("utf-8", "replace"))
                     break
+                if plist is not None:
+                    plist.append(b)
                 self.wfile.write(b)
                 LAST[0] = time.time()
         except (OSError, http.client.HTTPException) as e:

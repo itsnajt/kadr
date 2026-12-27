@@ -118,7 +118,7 @@ function lib() {
 const kbs = (b) => (b > 1e6 ? (b / 1e6).toFixed(1).replace('.', ',') + ' MB/s' : Math.round(b / 1e3) + ' KB/s');
 function why() {
   const x = X; if (!x) return;
-  if (!x.cls.wait || x.failing) { x.ws = 0; if (x.slow) { x.slow.close(); x.slow = null; } if (x.ld.textContent) x.ld.textContent = ''; return; }
+  if (!x.cls.wait || x.failing) { x.ws = 0; if (x.ld.textContent) x.ld.textContent = ''; return; }
   if (!x.ws) { x.ws = Date.now(); return; }
   if (x.asking) return;
   if (mixed() && Date.now() - x.ws > 15000) { // drugie zrodlo nie moze zatrzymac filmu
@@ -132,24 +132,15 @@ function why() {
   Promise.all(l.map((q) => C.getJSON(`${cfg.server.replace(/\/+$/, '')}/${q.toLowerCase()}/stats.json`, 6000, true))).then((a) => {
     x.asking = false;
     const w = a.map((q) => q || {}).sort((p, q) => (p.downloadSpeed || 0) - (q.downloadSpeed || 0))[0], n = w.peers || 0, v = w.downloadSpeed || 0, all = Math.max(n, w.unique || 0);
-    if (X === x && t > 25 && v < 5e4 && x.cls.wait) offerOther(n);
+    // dane plyna, a obrazu nie ma: konwersja sie zaciela, wiec zaczynamy ja od nowa w tym samym miejscu
+    if (X === x && x.trans && !mixed() && t > 45 && v > 2e5 && (x.again || 0) < 4) { x.again = (x.again || 0) + 1; x.ws = 0; load(x.o.src, now()); return; }
     say(!n ? (t > 25 ? 'Nikt teraz nie udostępnia tego pliku. Wróć i wybierz inne źródło.' : 'Szukam osób, które udostępniają ten plik…')
       : `${v < 5e3 && t > 15 ? 'Prawie nic nie przychodzi' : conv} · ${kbs(v)} · połączeń: ${n}${all > n ? ' z ' + all + ' znalezionych' : ''}` + (t > 30 && v < 3e5 ? '\nTo źródło jest za wolne, spróbuj innego.' : ''));
   }, () => { x.asking = false; say('Komputer nie odpowiada. Sprawdź okno Kadr.bat.'); });
 }
-function offerOther(n) {
-  const x = X; if (x.told === x.o.src.key || layers.length) return; x.told = x.o.src.key;
-  // najpierw podobna jakosc, potem liczba seedow
-  const alt = x.o.list.filter((s) => s.ok && !x.tried[s.key] && (s.s.url || s.seed > 4)).sort((a, b) => (Math.abs(a.res - x.o.src.res) > 400) - (Math.abs(b.res - x.o.src.res) > 400) || (b.s.url ? 999 : b.seed) - (a.s.url ? 999 : a.seed))[0];
-  x.slow = dialog('To źródło prawie nie działa', n ? 'Plik udostępnia teraz za mało osób, więc film się nie wczyta albo będzie się zacinał.' : 'Nikt teraz nie udostępnia tego pliku.', [
-    alt && { t: 'Włącz inne' + (alt.res ? ' ' + alt.res + 'p' : '') + (alt.seed ? ', seedów: ' + alt.seed : ''), ic: 'play', fn: () => { const at = now(); if (x.mix) dropMix(); x.trans = ''; x.ws = 0; load(alt, at); } },
-    { t: 'Lista źródeł', ic: 'src', fn: () => x.o.sources() }, { t: 'Czekaj dalej', fn: () => {} }].filter(Boolean));
-  const c = x.slow.onclose; x.slow.onclose = () => { x.slow = null; if (c) c(); };
-}
 const ERR = { 0: 'Źródło nie odpowiada. Przy torrencie zwykle znaczy to, że nikt go teraz nie udostępnia albo Stremio na komputerze nie działa.', 2: 'Połączenie ze źródłem zostało przerwane.', 3: 'Telewizor nie radzi sobie z tym plikiem (kodek wideo lub dźwięku).', 4: 'Telewizor nie obsługuje tego formatu albo link już nie działa.' };
 function fail(code) {
   const x = X; if (!x || x.failing) return;
-  if (x.slow) x.slow.close();
   const at = now() || x.want, nxt = x.o.list.find((s) => !x.tried[s.key]), n = Object.keys(x.tried).length;
   clearTimeout(x.dead);
   if (mixed() && !x.good && (x.trans === 'v' || code < 3)) { x.mix.aud = null; x.trans = ''; toast('Nie udało się połączyć tych źródeł, wracam do zwykłego dźwięku'); load(x.o.src, at); return; }
@@ -166,7 +157,6 @@ function fail(code) {
 
 export function stop(quiet) {
   const x = X; if (!x) return;
-  if (x.slow) x.slow.close();
   if (!quiet || x.good) save();
   clearInterval(x.t1); clearInterval(x.t2); clearInterval(x.t3); clearInterval(x.t4); [x.wt, x.dead, x.hid, x.st, x.mt].forEach(clearTimeout);
   unload(); X = null; clear(x.root); x.root.style.display = 'none'; x.root.onmousemove = null;
@@ -425,7 +415,7 @@ function takeAudio(i) {
   if (m.aud === i) return;
   const set = () => { if (X !== x || x.mix !== m) return; m.aud = i; m.lang = q.language || ''; m.id = mid(); x.mixSet = true; reMix(); if (x.panel) x.panel(); };
   if (m.tried || was) { set(); return; }
-  C.getText(C.mixUrl(x.url, m, 0, m.vd).replace(/([?&]t=)[^&]*/, '$1' + i), 8000).then(() => alignMix(i).then((ok) => { if (X === x) { toast(ok ? 'Dźwięk dopasowany' : 'Nie udało się dopasować samemu, przesuń dźwięk ręcznie'); set(); } }), () => { toast('Potrzebny jest nowszy program na komputerze: kadr-na-komputer'); });
+  C.getText(C.mixUrl(x.url, m, 0, m.vd).replace(/([?&]t=)[^&]*/, '$1' + i), 8000).then(() => alignMix(i).then((ok) => { if (X === x) { toast(ok ? 'Dźwięk dopasowany' : 'Nie udało się dopasować samemu, przesuń dźwięk ręcznie'); set(); } }), () => { toast('Potrzebny jest nowszy program: okno Kadr.bat na komputerze, punkt 4'); });
 }
 function mixPanel() {
   const x = X, m0 = x.mix;
