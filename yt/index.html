@@ -83,7 +83,7 @@
       '<script>window.__N1TR0_CFG__=' + JSON.stringify({ debug: debug, version: liveVersion || VERSION, uiMode: uiMode, strategy: strategy, strategyName: strategyName, back: back }) + ';<\/script>' +
       '<script src="' + base + 'boot.js' + v + '"><\/script>';
     var tail =
-      '<script src="' + base + 'userScript.js' + v + '"><\/script>' +
+      '<script charset="utf-8" src="' + base + 'userScript.js' + v + '"><\/script>' +
       (perf ? '<script src="' + base + 'n1tro_lite_perf.js' + v + '"><\/script>' : '');
     if (html.indexOf('<head>') !== -1) html = html.replace('<head>', '<head>' + head);
     else html = head + html;
