@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Kadr na komputerze: udostepnia strone w sieci domowej i laczy ja ze Stremio.
 Tylko biblioteka standardowa. Uruchom: python kadr_pc.py  (Ctrl+C konczy)"""
-import base64, glob, hashlib, http.client, json, os, re, secrets, shutil, socket, subprocess, sys, threading, time, urllib.parse, urllib.request
+import array, base64, glob, hashlib, http.client, json, math, operator, os, re, secrets, shutil, socket, struct, subprocess, sys, threading, time, urllib.parse, urllib.request, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-SITE = "https://itsnajt.github.io/kadr/"
+VERSION = (2026, 12, 27, 1)  # wieksza liczba = program zaktualizuje sie sam
+SITE = os.environ.get("KADR_SITE", "https://itsnajt.github.io/kadr/")
 PORT = int(os.environ.get("KADR_PORT", 8080))
 STREMIO = ("127.0.0.1", int(os.environ.get("STREMIO_PORT", 11470)))
 FILES = {"index.html": "text/html; charset=utf-8", "pilot.html": "text/html; charset=utf-8", "dodatki.json": "application/json", "polskie.json": "application/json", "hls.min.js": "text/javascript",
@@ -18,6 +19,7 @@ SKIP = {"connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgra
 
 
 # ---------- pilot w telefonie ----------
+KEEP = DATA.with_name("kod-pilota.txt")  # po aktualizacji telefon nie musi skanowac od nowa
 CODE = secrets.token_hex(4)  # nowy przy kazdym wlaczeniu, przekazywany w kodzie QR
 EVENTS, COND = [], threading.Condition()
 SEQ = 0
@@ -170,20 +172,144 @@ def lan_ip():
         s.close()
 
 
+def fetch(name):
+    with urllib.request.urlopen(SITE + name, timeout=15) as r:
+        return r.read()
+
+
+def put(path, data):
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_bytes(data)
+    tmp.replace(path)
+
+
 def update():
+    """Pobiera pliki strony. Zwraca liczbe zmienionych."""
     DIR.mkdir(exist_ok=True)
+    new = {n: fetch(n) for n in FILES}  # najpierw wszystko, zeby nie mieszac wersji
+    changed = [n for n in FILES if not (DIR / n).is_file() or (DIR / n).read_bytes() != new[n]]
+    for n in changed:
+        put(DIR / n, new[n])
+    return len(changed)
+
+
+def new_program():
+    """Jesli na GitHubie jest nowszy program, sprawdza go i podmienia. Zwraca True, gdy trzeba uruchomic od nowa."""
+    me = Path(__file__).resolve()
+    data = fetch("komputer/kadr_pc.py")
+    m = re.search(rb"^VERSION = \((\d+), (\d+), (\d+), (\d+)\)", data, re.M)
+    if not m or tuple(map(int, m.groups())) <= VERSION:
+        return False
+    tmp = me.with_name("kadr_pc_nowy.py")
+    tmp.write_bytes(data)
+    try:  # nowa wersja musi sie w ogole uruchomic, inaczej zostaje stara
+        t = subprocess.run([sys.executable, str(tmp), "--wersja"], capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
+        if t.returncode or not t.stdout.strip():
+            note("Nowa wersja programu nie dziala na tym komputerze, zostaje obecna.")
+            return False
+        shutil.copyfile(me, me.with_name("kadr_pc_stary.py"))
+        tmp.replace(me)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return True
+
+
+LAST = [0.0]  # kiedy ostatnio telewizor cos pobieral
+RESTART = 75  # Kadr.bat po tym kodzie uruchamia program jeszcze raz
+UPD = threading.Lock()
+
+
+def upgrade(ask=False):
+    """Aktualizacja przy wlaczonym programie. ask: z menu, wiec mowimy tez, ze nic nie ma."""
+    if not UPD.acquire(blocking=False):
+        if ask:
+            print("Aktualizacja juz jest pobrana i czeka na koniec filmu.")
+        return
     try:
-        for n in FILES:
-            with urllib.request.urlopen(SITE + n, timeout=15) as r:
-                data = r.read()
-            tmp = DIR / (n + ".tmp")
-            tmp.write_bytes(data)
-            tmp.replace(DIR / n)
-        print("Pobrano aktualna wersje strony.")
-    except OSError as e:
-        if not (DIR / "index.html").exists():
-            sys.exit(f"Nie udalo sie pobrac strony: {e}\nSprawdz internet i uruchom ponownie.")
-        print("Brak internetu albo strony, uzywam zapisanej wersji.")
+        try:
+            n = update()
+            if n:
+                note("Nowa wersja Kadru pobrana. Telewizor wczyta ja przy nastepnym otwarciu.")
+            again = new_program()
+        except OSError as e:
+            if ask:
+                print(f"Nie udalo sie sprawdzic: {e}")
+            return
+        if not again:
+            if ask and not n:
+                print("Masz najnowsza wersje.")
+            return
+        if os.environ.get("KADR_LOOP") != "1":
+            note("Nowa wersja programu zapisana. Zadziala po ponownym uruchomieniu.")
+            return
+        if not ask and time.time() - LAST[0] < 180:
+            note("Nowa wersja programu gotowa. Uruchomie ja, gdy film sie skonczy.")
+            while time.time() - LAST[0] < 180:
+                time.sleep(5)
+        note("Uruchamiam nowa wersje programu...")
+        try:
+            KEEP.parent.mkdir(parents=True, exist_ok=True)
+            KEEP.write_text(CODE)
+        except OSError:
+            pass
+        sys.stdout.flush()
+        os._exit(RESTART)
+    finally:
+        UPD.release()
+
+
+def keep_code():
+    global CODE
+    try:
+        if time.time() - KEEP.stat().st_mtime < 120 and re.fullmatch(r"[0-9a-f]{8}", KEEP.read_text()):
+            CODE = KEEP.read_text()
+        KEEP.unlink()
+    except OSError:
+        pass
+
+
+def conf(**kv):
+    f = DATA.with_name("program.json")
+    try:
+        c = json.loads(f.read_text())
+    except (OSError, ValueError):
+        c = {}
+    if kv:
+        c.update(kv)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps(c))
+    return c
+
+
+def updater():
+    while True:
+        time.sleep(float(os.environ.get("KADR_CO", 1800)))
+        if conf().get("auto", True):
+            upgrade()
+
+
+RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
+
+
+def autostart(on=None):
+    """Start razem z Windowsem, tylko dla tego uzytkownika. on=None: tylko sprawdz."""
+    if os.name != "nt":
+        return False
+    import winreg
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN) as k:
+        if on:
+            bat = Path(__file__).resolve().parent / "Kadr.bat"
+            winreg.SetValueEx(k, "Kadr", 0, winreg.REG_SZ, f'cmd.exe /c start "Kadr" /min "{bat}"')
+        elif on is not None:
+            try:
+                winreg.DeleteValue(k, "Kadr")
+            except FileNotFoundError:
+                pass
+        try:
+            winreg.QueryValueEx(k, "Kadr")
+            return True
+        except FileNotFoundError:
+            return False
 
 
 def stremio_ok():
@@ -370,12 +496,216 @@ def self_test():
     return "\n".join(out)
 
 
+# ---------- obraz z jednego zrodla, dzwiek z drugiego ----------
+# Stremio zamienia kazdy plik na osobne kawalki obrazu i dzwieku. Skladamy z nich jedna liste,
+# a przesuniecie dzwieku robimy zmiana znacznika czasu w kawalkach, bez ponownego kodowania.
+def local_url(u):
+    return re.sub(r"^http://[^/]+/s/", f"http://127.0.0.1:{STREMIO[1]}/", u)
+
+
+def sget(path, timeout=120):
+    c = http.client.HTTPConnection(*STREMIO, timeout=timeout)
+    try:
+        c.request("GET", path)
+        r = c.getresponse()
+        b = r.read()
+        if r.status != 200:
+            raise OSError(f"kod {r.status}")
+        return b
+    finally:
+        c.close()
+
+
+def allow_two():
+    """Stremio domyslnie zamienia jeden plik naraz, a tu potrzebne sa dwa i napisy."""
+    if json.loads(sget("/settings", 10)).get("values", {}).get("transcodeConcurrency", 1) >= 4:
+        return
+    c = http.client.HTTPConnection(*STREMIO, timeout=10)
+    c.request("POST", "/settings", json.dumps({"transcodeConcurrency": 4}), {"Content-Type": "application/json"})
+    c.getresponse().read()
+    c.close()
+    note("Ustawiono w Stremio zamiane kilku plikow naraz (transcodeConcurrency = 4)")
+
+
+def boxes(b, a=0, end=None):
+    end = len(b) if end is None else end
+    while a + 8 <= end:
+        n = struct.unpack_from(">I", b, a)[0]
+        if n < 8:
+            return
+        yield b[a + 4:a + 8], a, min(a + n, end)
+        a += n
+
+
+def shift(seg, ms):
+    """Przesuwa kawalek fMP4 o ms milisekund."""
+    b, rate = bytearray(seg), 48000
+    for t, i, e in boxes(seg):
+        if t == b"sidx":
+            rate = struct.unpack_from(">I", b, i + 16)[0]
+            f, at = (">Q" if b[i + 8] else ">I"), i + 20
+            struct.pack_into(f, b, at, max(0, struct.unpack_from(f, b, at)[0] + ms * rate // 1000))
+    for t, i, e in boxes(seg):
+        if t == b"moof":
+            for t2, i2, e2 in boxes(seg, i + 8, e):
+                if t2 == b"traf":
+                    for t3, i3, _ in boxes(seg, i2 + 8, e2):
+                        if t3 == b"tfdt":
+                            f = ">Q" if b[i3 + 8] else ">I"
+                            struct.pack_into(f, b, i3 + 12, max(0, struct.unpack_from(f, b, i3 + 12)[0] + ms * rate // 1000))
+    return bytes(b)
+
+
+def silence(init, a, b):
+    """Kawalek ciszy od a do b (ms) w formacie zgodnym z init."""
+    m, k = init.find(b"mdhd"), init.find(b"mp4a")
+    rate = struct.unpack_from(">I", init, m + (24 if init[m + 4] else 16))[0]
+    frame = bytes.fromhex("00c800802380" if struct.unpack_from(">H", init, k + 20)[0] == 1 else "210049900219002380")
+    t0 = a * rate // 1000
+    n = max(1, (b * rate // 1000 - t0) // 1024)
+    box = lambda t, d: struct.pack(">I", len(d) + 8) + t + d
+    tfhd = box(b"tfhd", struct.pack(">IIIII", 0x020038, 1, 1024, len(frame), 0x02000000))
+    tfdt = box(b"tfdt", struct.pack(">IQ", 0x01000000, t0))
+    size = 8 + 16 + 8 + len(tfhd) + len(tfdt) + 20
+    moof = box(b"moof", box(b"mfhd", struct.pack(">II", 0, 1)) + box(b"traf", tfhd + tfdt + box(b"trun", struct.pack(">III", 1, n, size + 8))))
+    return moof + box(b"mdat", frame * n)
+
+
+def mix(name, q):
+    """q: i id, v obraz, a dzwiek, t numer sciezki, o przesuniecie ms, d dlugosc obrazu s, c kodeki, f wymus konwersje"""
+    if not re.fullmatch(r"\w{1,40}", q["i"]) or not q["t"].isdigit():
+        raise ValueError
+    off, enc = int(q["o"]), urllib.parse.quote
+    if not all(re.match(r"https?://", q[k]) for k in "va"):
+        raise ValueError
+    aq = f"mediaURL={enc(local_url(q['a']), safe='')}&videoCodecs=h264&audioCodecs=aac&maxAudioChannels=2"
+    aud = f"/hlsv2/{q['i']}a/audio{q['t']}"
+    if name == "master.m3u8":
+        allow_two()
+        cs = "".join(f"&videoCodecs={c}" for c in q["c"].split(",") if c in ("h264", "h265"))
+        f = q.get("f") == "1"
+        v = f"/hlsv2/{q['i']}{'f' if f else 'v'}/video0.m3u8?mediaURL={enc(local_url(q['v']), safe='')}{'&forceTranscoding=1' if f else ''}{cs}&audioCodecs=aac&maxAudioChannels=2"
+        lang = re.sub(r"\W", "", q.get("l", "")) or "und"
+        return "application/vnd.apple.mpegurl", ("#EXTM3U\n#EXT-X-VERSION:7\n"
+            f'#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="{lang}",LANGUAGE="{lang}",AUTOSELECT=YES,DEFAULT=YES,URI="audio.m3u8?{urllib.parse.urlencode(q)}"\n'
+            f'#EXT-X-STREAM-INF:BANDWIDTH=8000000,AUDIO="audio"\n{v}\n').encode()
+    if name == "audio.m3u8":
+        at, d, n, segs = 0.0, 0.0, 0, []
+        end = float(q.get("d") or 0) or 1e9
+        for l in sget(f"{aud}.m3u8?{aq}").decode().splitlines():
+            if l.startswith("#EXTINF:"):
+                d = float(l[8:].split(",")[0])
+            elif l and l[0] != "#":
+                n += 1
+                if at + off / 1000 > -0.002 and at + off / 1000 < end:
+                    segs.append((at + off / 1000, d, f"n={n}"))
+                at += d
+        gap, pre = int(segs[0][0] * 1000) if segs else 0, []
+        for a in range(0, gap if gap > 25 else 0, 4000):
+            b = min(gap, a + 4000)
+            pre.append((a / 1000, (b - a) / 1000, f"z={a}&y={b}"))
+        base = urllib.parse.urlencode({k: q[k] for k in "ivato"})
+        out = ["#EXTM3U", "#EXT-X-VERSION:7", f"#EXT-X-TARGETDURATION:{math.ceil(max(x[1] for x in pre + segs))}", "#EXT-X-MEDIA-SEQUENCE:1", "#EXT-X-PLAYLIST-TYPE:VOD", f'#EXT-X-MAP:URI="{aud}/init.mp4?{aq}"']
+        for _, d, u in pre + segs:
+            out += [f"#EXTINF:{d:.6f},", f"seg.m4s?{base}&{u}"]
+        return "application/vnd.apple.mpegurl", ("\n".join(out + ["#EXT-X-ENDLIST", ""])).encode()
+    if name == "seg.m4s":
+        if "z" in q:
+            return "video/mp4", silence(sget(f"{aud}/init.mp4?{aq}"), int(q["z"]), int(q["y"]))
+        return "video/mp4", shift(sget(f"{aud}/segment{int(q['n'])}.m4s?{aq}"), off)
+    raise ValueError
+
+
+def ffmpeg():
+    exe = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
+    p = find_stremio()
+    p = p and os.path.join(os.path.dirname(p), exe)
+    return p if p and os.path.isfile(p) else shutil.which("ffmpeg")
+
+
+HZ = 50
+ALIGN = threading.Lock()
+
+
+def loudness(url, track, a, n):
+    """Zmiany glosnosci w dwoch pasmach (basy i wysokie), bo tam jest muzyka i efekty, a mniej mowy."""
+    cmd = [ffmpeg(), "-v", "error", "-nostdin", "-protocol_whitelist", "http,https,tcp,tls,crypto", "-ss", str(a), "-t", str(n), "-i", local_url(url),
+           "-filter_complex", f"[0:a:{track}]aresample=12000:async=1:first_pts=0,pan=mono|c0=c0+c1,asplit[l][h];[l]lowpass=160,lowpass=160[l];[h]highpass=3400,highpass=3400[h];[l][h]amerge=inputs=2",
+           "-f", "s16le", "-ar", "12000", "-"]
+    one = [x.replace("pan=mono|c0=c0+c1,", "") for x in cmd]
+    for c in (cmd, one):  # sciezki mono nie maja drugiego kanalu
+        r = subprocess.run(c, capture_output=True, timeout=100, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if r.stdout:
+            break
+    pcm = array.array("h")
+    pcm.frombytes(r.stdout[:len(r.stdout) // 4 * 4])
+    step, out = 12000 // HZ, []
+    for ch in (0, 1):
+        x = pcm[ch::2]
+        e = [math.log(sum(map(abs, x[i:i + step])) / step + 2) for i in range(0, len(x) - step, step)]
+        w, acc = HZ, [0.0]  # odejmujemy srednia z okolicy, zeby liczyly sie zmiany, nie poziom
+        for v in e:
+            acc.append(acc[-1] + v)
+        out.append([v - (acc[min(len(e), i + w)] - acc[max(0, i - w)]) / (min(len(e), i + w) - max(0, i - w)) for i, v in enumerate(e)])
+    return out
+
+
+def match(A, B):
+    """Najlepsze przesuniecie B wzgledem A w probkach i pewnosc (ile odchylen ponad tlo)."""
+    n, tot = len(A[0]), None
+    for a, b in zip(A, B):
+        ea = math.sqrt(sum(map(operator.mul, a, a))) or 1
+        sq = [0.0]
+        for v in b:
+            sq.append(sq[-1] + v * v)
+        r = [sum(map(operator.mul, a, b[k:k + n])) / ea / (math.sqrt(sq[k + n] - sq[k]) or 1) for k in range(len(b) - n + 1)]
+        tot = r if tot is None else [x + y for x, y in zip(tot, r)]
+    k = max(range(len(tot)), key=tot.__getitem__)
+    rest = [v for i, v in enumerate(tot) if abs(i - k) > HZ // 2]
+    mean = sum(rest) / len(rest)
+    sd = math.sqrt(sum((v - mean) ** 2 for v in rest) / len(rest)) or 1
+    f = 0.0
+    if 0 < k < len(tot) - 1:  # dokladniej niz jedna probka: wierzcholek paraboli
+        y0, y1, y2 = tot[k - 1:k + 2]
+        f = (y0 - y2) / (2 * (y0 - 2 * y1 + y2) or 1)
+    return k + f, (tot[k] - mean) / sd, (max(rest) - mean) / sd
+
+
+def align(q):
+    """Ile sekund przesunac dzwiek z a, zeby pasowal do obrazu z v (porownanie obu sciezek dzwiekowych)."""
+    if not ffmpeg():
+        return {"err": "brak ffmpeg"}
+    dur, t = float(q.get("d") or 0), max(30.0, float(q["p"]))
+    if not all(re.match(r"https?://", q[k]) for k in "va") or not q["t"].isdigit() or not q["w"].isdigit():
+        raise ValueError
+    best = None
+    if dur:
+        t = max(0.0, min(t, dur - 100))
+    for at in (t, t + 240 if not dur or t + 340 < dur else t - 120):
+        if at < 0:
+            break
+        r = max(0.0, at - 40)
+        A, B = loudness(q["v"], q["w"], at, 80), loudness(q["a"], q["t"], r, 160)
+        n = min(map(len, A))
+        if n < 30 * HZ or min(map(len, B)) < n + HZ:
+            continue
+        k, z, z2 = match([x[:n] for x in A], B)
+        off = round(at - r - k / HZ, 2)
+        note(f"Dopasowanie dzwieku: {off:+.2f} s, pewnosc {z:.1f} (nastepne {z2:.1f})")
+        if z > 7 and z > z2 * 1.35:
+            return {"off": off, "ok": True}
+        if best is not None and z > 4.5 and abs(best - off) < 0.1:  # dwa miejsca filmu daja to samo
+            return {"off": off, "ok": True}
+        best = off
+    return {"ok": False}
+
+
 def watch():
     was = None
     while True:
         ok = stremio_ok()
         if ok != was:
-            print("Stremio: polaczone." if ok else "Stremio: nie dziala. Wlacz Stremio (stremio.com), polacze sie samo.", flush=True)
+            note("Stremio: polaczone." if ok else "Stremio: nie dziala. Wlacz Stremio (stremio.com), polacze sie samo.")
             was = ok
         time.sleep(5)
 
@@ -412,6 +742,8 @@ class H(BaseHTTPRequestHandler):
             return self.proxy(self.path[2:])
         if path.startswith("/hlsv2/"):
             return self.proxy(self.path)
+        if path.startswith("/mix/"):
+            return self.mixed(path[5:])
         if path == "/":  # adres serwera strumieni trafia do Kadru sam
             host = self.headers.get("Host") or f"{lan_ip()}:{PORT}"
             c = base64.urlsafe_b64encode(json.dumps({"server": f"http://{host}/s"}).encode()).decode().rstrip("=")
@@ -443,6 +775,22 @@ class H(BaseHTTPRequestHandler):
         self.plain(404)
 
     do_HEAD = do_GET
+
+    def mixed(self, name):
+        LAST[0] = time.time()
+        q = dict(urllib.parse.parse_qsl(self.path.partition("?")[2]))
+        try:
+            if name == "align":
+                with ALIGN:
+                    r = align(q)
+                return self.plain(200, json.dumps(r).encode(), Content_Type="application/json", Cache_Control="no-store")
+            ct, body = mix(name, q)
+        except (ValueError, KeyError, IndexError, struct.error):
+            return self.plain(400)
+        except (OSError, http.client.HTTPException, subprocess.SubprocessError) as e:
+            note(f"laczenie zrodel: {type(e).__name__}: {e}")
+            return self.plain(502)
+        self.plain(200, body, Content_Type=ct, Cache_Control="no-store")
 
     def do_POST(self):
         if self.path.startswith("/s/"):
@@ -496,6 +844,7 @@ class H(BaseHTTPRequestHandler):
         self.plain(200, json.dumps({"tv": bool(alive())}).encode(), Content_Type="application/json", Cache_Control="no-store")
 
     def proxy(self, path):
+        LAST[0] = time.time()
         n = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(n) if n else None
         c = http.client.HTTPConnection(*STREMIO, timeout=120)
@@ -523,6 +872,7 @@ class H(BaseHTTPRequestHandler):
                 if not b:
                     break
                 self.wfile.write(b)
+                LAST[0] = time.time()
         except (OSError, http.client.HTTPException) as e:
             if not sent:
                 note(f"{what}: brak odpowiedzi od Stremio ({type(e).__name__}: {e})")
@@ -542,25 +892,101 @@ class Server(ThreadingHTTPServer):
         pass
 
 
+def show_address():
+    ip = lan_ip()
+    print("\n" + "=" * 52 + f"\n  Adres na telewizor:  http://{ip}:{PORT}/\n" + "=" * 52)
+    c = base64.urlsafe_b64encode(json.dumps({"server": f"http://{ip}:{PORT}/s"}).encode()).decode().rstrip("=")
+    print(f"  Kafelek przez GitHub Pages, adres do vidaa_sideload.py:\n  {SITE}#c={c}")
+
+
+def show_qr():
+    u = f"http://{lan_ip()}:{PORT}/pilot.html?c={CODE}"
+    m = qr_matrix(u)
+    n = len(m)
+    dark = lambda y, x: 0 <= y < n and 0 <= x < n and m[y][x]
+    print()
+    for y in range(-2, n + 2, 2):  # jeden znak = dwa kwadraty, jasne tlo rysujemy blokami
+        print("  " + "".join(" \u2580\u2584\u2588"[(not dark(y, x)) + 2 * (not dark(y + 1, x))] for x in range(-2, n + 2)))
+    print(f"  Zeskanuj aparatem telefonu albo wpisz:\n  {u}")
+
+
+def menu(srv):
+    yn = lambda v: "TAK" if v else "NIE"
+    while True:
+        print(f"""
+  KADR {'.'.join(map(str, VERSION))}    dziala, mozesz ogladac
+
+  1  Adres na telewizor
+  2  Kod QR pilota do telefonu
+  3  Sprawdz, czy wszystko dziala
+  4  Aktualizuj teraz
+  5  Aktualizuj sam: {yn(conf().get('auto', True))}
+  6  Wlaczaj razem z Windowsem: {yn(autostart())}
+  7  Otworz Kadr na tym komputerze
+  0  Zakoncz
+""", flush=True)
+        try:
+            k = input("Wybierz numer i nacisnij Enter: ").strip()
+        except EOFError:
+            threading.Event().wait()
+        if k == "1":
+            show_address()
+        elif k == "2":
+            show_qr()
+        elif k == "3":
+            print("Sprawdzam, to moze potrwac do minuty...\n", flush=True)
+            print(self_test())
+        elif k == "4":
+            print("Sprawdzam...", flush=True)
+            upgrade(True)
+        elif k == "5":
+            conf(auto=not conf().get("auto", True))
+        elif k == "6":
+            if os.name == "nt":
+                autostart(not autostart())
+            else:
+                print("To dziala tylko w Windowsie.")
+        elif k == "7":
+            webbrowser.open(f"http://localhost:{PORT}/")
+        elif k == "0":
+            return
+        if k in ("1", "2", "3", "4"):
+            input("\nEnter wraca do menu. ")
+
+
 def main():
-    update()
-    try:
-        srv = Server(("0.0.0.0", PORT), H)
-    except OSError:
-        sys.exit(f"Port {PORT} jest zajety. Zamknij drugi egzemplarz programu.")
+    if "--wersja" in sys.argv:
+        return print(".".join(map(str, VERSION)))
+    keep_code()
+    print("Sprawdzam aktualizacje...", flush=True)
+    if conf().get("auto", True) or not (DIR / "index.html").exists():
+        upgrade()
+    if not (DIR / "index.html").exists():
+        sys.exit("Nie udalo sie pobrac strony. Sprawdz internet i uruchom ponownie.")
+    for i in range(10):
+        try:
+            srv = Server(("0.0.0.0", PORT), H)
+            break
+        except OSError:
+            if i == 9:
+                sys.exit(f"Port {PORT} jest zajety. Kadr juz dziala w innym oknie albo zajmuje go inny program.")
+            time.sleep(.5)
     if not stremio_ok():
         start_stremio()
     repair_ffmpeg()
     open_firewall()
-    print("\n" + "=" * 52 + f"\n  Na telewizorze otworz:  http://{lan_ip()}:{PORT}/\n" + "=" * 52)
-    c = base64.urlsafe_b64encode(json.dumps({"server": f"http://{lan_ip()}:{PORT}/s"}).encode()).decode().rstrip("=")
-    print(f"  Kafelek przez GitHub Pages, adres do vidaa_sideload.py:\n  {SITE}#c={c}\n")
-    print(f"  Test polaczenia:        http://localhost:{PORT}/test\n  Zostaw to okno otwarte podczas ogladania. Ctrl+C konczy.\n", flush=True)
-    threading.Thread(target=watch, daemon=True).start()
+    show_address()
+    print("\n  Zostaw to okno otwarte podczas ogladania, mozesz je zminimalizowac.\n", flush=True)
+    for f in (srv.serve_forever, watch, updater):
+        threading.Thread(target=f, daemon=True).start()
     try:
-        srv.serve_forever()
+        if sys.stdin and sys.stdin.isatty():
+            menu(srv)
+        else:
+            threading.Event().wait()
     except KeyboardInterrupt:
-        print("Zatrzymano.")
+        pass
+    print("Zatrzymano.")
 
 
 if __name__ == "__main__":

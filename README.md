@@ -12,3 +12,15 @@ Strona: https://itsnajt.github.io/kadr/
 - `src/`: kod źródłowy. Budowanie: `npm i esbuild && node build.mjs`.
 
 hls.js: licencja Apache 2.0. Czcionka Archivo: licencja OFL 1.1.
+
+## Program na komputer
+
+Pobierz [kadr-na-komputer.zip](https://itsnajt.github.io/kadr/kadr-na-komputer.zip), rozpakuj i uruchom `Kadr.bat` (potrzebny Python z python.org).
+W oknie jest menu: adres na telewizor, kod QR pilota, test, aktualizacja, start razem z Windowsem.
+
+Program co 30 minut sprawdza to repozytorium i sam pobiera nowszą stronę oraz `komputer/kadr_pc.py`, także gdy jest włączony. W trakcie filmu czeka z ponownym uruchomieniem. Wyłączysz to w menu punktem 5.
+Przy zmianie programu zwiększ `VERSION` w `komputer/kadr_pc.py`, inaczej nikt nie dostanie nowej wersji. Paczkę zip trzeba wtedy też spakować od nowa.
+
+## Dźwięk i napisy z innego źródła
+
+W odtwarzaczu: Dźwięk > Z innego źródła. Obraz zostaje, a komputer dokłada dźwięk lub napisy z drugiego pliku i sam liczy przesunięcie.

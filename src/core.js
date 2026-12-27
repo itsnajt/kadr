@@ -255,13 +255,20 @@ export function streamUrl(o, ep) {
     .then((r) => (r && idx < 0 && r.guessedFileIdx >= 0 ? `${base}/${hash}/${r.guessedFileIdx}` : direct));
 }
 // 'a' = tylko dzwiek (obraz bez zmian, lekkie dla komputera), 'v' = wszystko od nowa
-export function transUrl(u, mode) {
+const h265 = () => {
   const can = (c) => { try { return window.MediaSource && MediaSource.isTypeSupported(`video/mp4; codecs="${c}"`); } catch (e) { return false; } };
-  const v = ['h264'].concat(mode === 'a' && can('hvc1.1.6.L150.90') ? ['h265'] : []);
+  return can('hvc1.1.6.L150.90') ? ['h265'] : [];
+};
+export function transUrl(u, mode) {
+  const v = ['h264'].concat(mode === 'a' ? h265() : []);
   return `${cfg.server.replace(/\/+$/, '')}/hlsv2/${Math.random().toString(36).slice(2)}/master.m3u8?mediaURL=${encodeURIComponent(u)}${mode === 'a' ? '' : '&forceTranscoding=1'}${v.map((c) => '&videoCodecs=' + c).join('')}&audioCodecs=aac&maxAudioChannels=2`;
 }
 const hls = (u, path) => `${cfg.server.replace(/\/+$/, '')}/hlsv2/${path}?mediaURL=${encodeURIComponent(u)}`;
-export const probeFile = (u) => getJSON(hls(u, 'probe'), 45000, true).then((r) => r.streams || []);
+// obraz z u, dzwiek z m.url; sklada to program na komputerze
+const mixQ = (o) => location.origin + '/mix/' + Object.keys(o).map((k, i) => (i > 1 ? '&' : i ? '?' : '') + (i ? k + '=' + encodeURIComponent(o[k]) : o[k])).join('');
+export const mixUrl = (u, m, force, dur) => mixQ({ n: 'master.m3u8', i: m.id, v: u, a: m.url, t: m.aud, o: Math.round(m.off * 1000), d: dur || 0, l: lang3(m.lang) || 'und', c: ['h264'].concat(force ? [] : h265()).join(), f: force ? 1 : 0 });
+export const mixAlign = (u, w, m, t, pos, dur) => getJSON(mixQ({ n: 'align', v: u, w, a: m.url, t, p: Math.round(pos), d: dur || 0 }), 240000, true);
+export const probeFile = (u) => getJSON(hls(u, 'probe'), 45000, true).then((r) => { const l = r.streams || []; l.dur = +(r.format || {}).duration || 0; return l; });
 // napisy zapisane w pliku: serwer dzieli je na kawalki, pobieramy tylko te w poblizu odtwarzanego miejsca
 export function embedded(u, n) {
   const id = Math.random().toString(36).slice(2), segs = [], cues = [], have = {};

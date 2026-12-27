@@ -41,7 +41,7 @@ export function play(o) {
   on('ended', () => { save(true); if (x.nx && cfg.autoNext && !x.nono) goNext(); else stop(); });
   on('error', () => { if (v.getAttribute('src')) fail(v.error && v.error.code); });
   x.t1 = setInterval(tick, 500); x.t2 = setInterval(save, 10000);
-  load(o.src, o.pos); findSubs(); wake();
+  load(o.src, o.pos); findSubs(); wake(); restoreMix();
 }
 
 const now = () => (X.seek != null ? X.seek : X.v.currentTime || X.want || 0);
@@ -54,7 +54,7 @@ function label() { const x = X, b = x.btns.items[0], t = x.v.paused ? 'Odtwórz'
 function listenIn() {
   const x = X, src = x.o.src; if (!cfg.server || !x.url) return;
   if (x.info !== src.key) { x.info = src.key; x.file = C.probeFile(x.url); x.file.then((l) => { if (X === x && x.o.src === src) inFile(l); }, () => {}); }
-  if (x.heard === src.key || x.trans || x.hls) return;
+  if (x.heard === src.key || x.trans || x.hls || mixed()) return;
   x.heard = src.key;
   setTimeout(() => {
     if (X !== x || x.o.src !== src || x.trans || x.v.webkitAudioDecodedByteCount !== 0) return; // undefined albo dzwiek jest
@@ -71,12 +71,12 @@ function listenIn() {
 const PICT = /pgs|dvd|dvb|xsub|vobsub/i;
 function inFile(l) {
   const x = X, subs = l.filter((q) => q.track === 'subtitle');
-  x.sl = x.sl.filter((q) => q.emb == null); x.pict = [];
+  x.sl = x.sl.filter((q) => q.emb == null || q.mix); x.pict = [];
   subs.forEach((q, i) => {
     const lang = C.lang3(q.language), n = q.id != null ? q.id : i;
     if (PICT.test(q.codec)) x.pict.push(lang); else x.sl.push({ id: 's' + (++sid), emb: n, lang, n: 'w pliku' + (q.title ? ' · ' + C.txt(q.title) : ''), fps: 0 });
   });
-  x.hasEmb = x.sl.some((q) => q.emb != null);
+  x.hasEmb = x.sl.some((q) => q.emb != null && !q.mix);
   orderSubs();
 }
 function fixAudio(msg) { const x = X; x.trans = 'a'; toast(msg); load(x.o.src, now()); }
@@ -93,7 +93,7 @@ function load(src, at) {
     if (X !== x || x.tok !== tok) return;
     x.url = u;
     x.dead = setTimeout(() => { if (X === x && !x.good && x.v.readyState < 1) fail(0); }, src.s.infoHash ? 90000 : 40000);
-    start(x.trans && cfg.server ? C.transUrl(u, x.trans) : u);
+    start(mixed() ? C.mixUrl(u, x.mix, x.trans === 'v', x.mix.vd) : x.trans && cfg.server ? C.transUrl(u, x.trans) : u);
   });
 }
 function start(u) {
@@ -119,6 +119,7 @@ function fail(code) {
   const x = X; if (!x || x.failing) return;
   const at = now() || x.want, nxt = x.o.list.find((s) => !x.tried[s.key]), n = Object.keys(x.tried).length;
   clearTimeout(x.dead);
+  if (mixed() && !x.good && (x.trans === 'v' || code < 3)) { x.mix.aud = null; x.trans = ''; toast('Nie udało się połączyć tych źródeł, wracam do zwykłego dźwięku'); load(x.o.src, at); return; }
   if (cfg.server && x.url && !x.good && (code > 2 && !x.trans || x.trans === 'a')) { toast('Telewizor nie czyta tego pliku, konwertuję przez komputer'); x.trans = 'v'; load(x.o.src, at); return; }
   if (cfg.auto && nxt && n < 4 && !x.good) { toast('Źródło nie działa, próbuję następne'); x.trans = ''; load(nxt, at); return; }
   x.failing = true; unload(); flag('wait', false);
@@ -133,7 +134,7 @@ function fail(code) {
 export function stop(quiet) {
   const x = X; if (!x) return;
   if (!quiet || x.good) save();
-  clearInterval(x.t1); clearInterval(x.t2); clearInterval(x.t3); [x.wt, x.dead, x.hid, x.st].forEach(clearTimeout);
+  clearInterval(x.t1); clearInterval(x.t2); clearInterval(x.t3); [x.wt, x.dead, x.hid, x.st, x.mt].forEach(clearTimeout);
   unload(); X = null; clear(x.root); x.root.style.display = 'none'; x.root.onmousemove = null;
   if (!quiet) x.o.end();
 }
@@ -141,7 +142,7 @@ function save(fin) {
   const x = X; if (!x || !x.good) return;
   const d = len(), p = x.v.currentTime; if (!d || (p < 15 && fin !== true)) return;
   const all = x.o; prog.put(all.it, all.ep, fin === true ? d : p, d);
-  const e = prog.get(all.it.id); e.src = { key: all.src.key, group: all.src.group }; prog.save();
+  const e = prog.get(all.it.id); e.src = { key: all.src.key, group: all.src.group }; if (x.mixSet) e.mix = packMix(); prog.save();
 }
 function nextEp() { const { ep, vids } = X.o; if (!ep || !vids) return null; const i = vids.findIndex((e) => e.id === ep.id), n = i >= 0 && vids[i + 1]; return n && !(n.released && new Date(n.released) > new Date()) && (n.season || !ep.season) ? n : null; }
 function goNext() {
@@ -269,24 +270,24 @@ function orderSubs() {
   x.sl.forEach((s, i) => {
     let c = 0; const ws = words(s.n); ws.forEach((q) => { if (w[q]) c++; });
     // napisy z pliku zawsze pasuja czasowo; "forced" to tylko tlumaczenia obcych kwestii
-    const own = s.emb == null ? 0 : /forced|wymusz|signs|songs/i.test(s.n) ? -5e3 : 5e3;
+    const own = s.emb == null ? 0 : s.mix ? 20 : /forced|wymusz|signs|songs/i.test(s.n) ? -5e3 : 5e3;
     s.k = (s.lang === cfg.sub ? 1e6 : s.lang === 'pol' ? 5e5 : s.lang === 'eng' ? 1e5 : 0) + own + c * 10 - Math.abs(ws.length - c) - i / 1000;
   });
   x.sl.sort((p, q) => q.k - p.k);
   if (x.panel) x.panel();
   const best = x.sl[0];
-  if (cfg.sub && !x.touched && !x.o.it.pl && best && best.lang === cfg.sub && (!x.sub || best.emb != null && x.sub !== best)) useSub(best);
+  if (cfg.sub && !x.touched && !x.o.it.pl && best && best.lang === cfg.sub && (!x.sub || best.emb != null && !best.mix && x.sub !== best)) useSub(best);
 }
 function useSub(s) {
   const x = X; x.sub = s; x.cues = null; x.subs.textContent = ''; x.off = 0; clearInterval(x.t3);
   tracks('textTracks').forEach((q) => { try { q.t.mode = s && s.track === q.i ? 'showing' : 'disabled'; } catch (e) { /* ok */ } });
   if (!s || s.track != null) return;
   if (s.emb != null) {
-    const e = C.embedded(x.url, s.emb);
+    const e = C.embedded(s.mix ? s.mix.url : x.url, s.emb);
     e.ready.then(() => {
       if (X !== x || x.sub !== s) return;
       x.cues = e.cues; x.ci = 0; let k = 0;
-      const more = () => e.near(Math.max(0, x.v.currentTime - x.off), () => { x.ci = 0; });
+      const more = () => e.near(Math.max(0, subT()), () => { x.ci = 0; });
       more(); x.t3 = setInterval(() => { if (++k % 10 === 0) more(); cue(); }, 100);
     }, () => { if (X === x && x.sub === s) { x.sub = null; x.sl = x.sl.filter((q) => q !== s); toast('Nie udało się wyjąć napisów z pliku'); if (!x.touched) orderSubs(); else if (x.panel) x.panel(); } });
     return;
@@ -298,9 +299,11 @@ function useSub(s) {
     x.t3 = setInterval(cue, 100);
   }, () => { if (X === x && x.sub === s) { x.sub = null; toast('Nie udało się pobrać napisów'); if (x.panel) x.panel(); } });
 }
+// czas w napisach: z innego pliku moga byc przesuniete i w innej predkosci (25 zamiast 24 klatek)
+function subT() { const x = X, m = x.sub && x.sub.mix, t = x.v.currentTime - x.off; return m ? (t - m.off) / m.rate : t; }
 function cue() {
   const x = X; if (!x || !x.cues || !x.cues.length || x.v.paused) return;
-  const t = x.v.currentTime - x.off, c = x.cues; let i = x.ci;
+  const t = subT(), c = x.cues; let i = x.ci;
   if (i >= c.length || c[i][0] > t) i = 0;
   if (t - c[i][0] > 60) { let a = 0, b = c.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (c[m][0] <= t) a = m; else b = m - 1; } i = Math.max(0, a - 2); }
   while (i < c.length && c[i][1] <= t) i++;
@@ -326,10 +329,105 @@ function subPanel() {
   panel('Napisy', (sub) => {
     sub.textContent = `Przesunięcie ${String(x.off).replace('.', ',')} s · rozmiar ${Math.round(cfg.size * 100)}%` + (x.pict && x.pict.length ? ` · obrazkowe w pliku (${x.pict.map(C.langName).join(', ')}) nie działają` : '');
     const l = [{ b: 'Wyłączone', on: !x.sub, fn: () => { x.touched = true; useSub(null); } }];
+    if (x.url) l.push(mixRow());
     if (!x.hasEmb) tracks('textTracks').forEach((q) => l.push({ b: C.langName(q.lang), d: 'W pliku' + (q.label ? ' · ' + q.label : ''), on: x.sub && x.sub.track === q.i, fn: () => { x.touched = true; useSub({ track: q.i }); } }));
     x.sl.forEach((s) => l.push({ b: C.langName(s.lang), d: s.n, on: x.sub === s, fn: () => { x.touched = true; useSub(s); } }));
     return l;
   }, top);
+}
+
+// ---------- dzwiek i napisy z innego zrodla ----------
+const mixed = () => !!(X.mix && X.mix.aud != null);
+const closeTop = () => { if (layers.length) layers[layers.length - 1].close(); };
+const num = (n) => String(Math.round(n * 100) / 100).replace('.', ',').replace('-', '−');
+const mixRow = () => ({ b: 'Z innego źródła…', d: X.mix ? 'Teraz: ' + X.mix.src.file : 'Obraz zostaje, a dźwięk lub napisy bierzesz z drugiego pliku', fn: () => { closeTop(); if (X.mix) mixPanel(); else mixPick(); } });
+function mixPick() {
+  const x = X;
+  if (!C.viaPC()) { toast('To działa tylko przez komputer z włączonym Kadr.bat'); return; }
+  const l = x.o.list.filter((s) => s.ok && s.key !== x.o.src.key), pl = l.filter((s) => s.pl);
+  panel('Skąd wziąć dźwięk lub napisy?', (sub) => {
+    sub.textContent = l.length ? 'Najlepiej to samo wydanie filmu, np. kinowe do kinowego.' : 'Nie ma innych źródeł tego tytułu.';
+    return pl.concat(l.filter((s) => !s.pl)).map((s) => ({ b: s.file, d: [s.res ? s.res + 'p' : '', s.gb ? num(s.gb) + ' GB' : '', s.seed ? s.seed + ' seedów' : ''].concat(s.tags).filter(Boolean).join(' · '), fn: () => {
+      closeTop(); toast('Otwieram drugie źródło…');
+      openMix(s).then((m) => { if (X !== x) return; dropMix(); x.mix = m; addMixSubs(); mixPanel(); }, () => { if (X === x) toast('Drugie źródło nie odpowiada, wybierz inne'); });
+    } }));
+  });
+}
+const mid = () => 'm' + Math.random().toString(36).slice(2, 12);
+function openMix(src) {
+  const x = X;
+  return C.streamUrl(src, x.o.ep).then((url) => Promise.all([C.probeFile(url), x.file || C.probeFile(x.url)]).then(([b, a]) => {
+    const f = (l) => (l.filter((q) => q.track === 'video')[0] || {}).frameRate || 0, fr = f(b) / f(a), dr = a.dur / b.dur;
+    const m = { id: mid(), src, url, list: b, vd: a.dur, own: a.some((q) => q.track === 'audio'), off: 0, aud: null, lang: '', rate: fr && Math.abs(fr - 1) > 0.01 && Math.abs(dr / fr - 1) < 0.008 ? fr : 1 };
+    if (!b.some((q) => q.track === 'audio' || q.track === 'subtitle')) throw new Error('puste');
+    return m;
+  }));
+}
+function dropMix() {
+  const x = X, had = mixed(); if (x.sub && x.sub.mix) useSub(null);
+  x.sl = x.sl.filter((q) => !q.mix); x.mix = null; x.mixSet = true; return had;
+}
+function addMixSubs() {
+  const x = X, m = x.mix;
+  m.subs = m.list.filter((q) => q.track === 'subtitle').map((q, i) => (PICT.test(q.codec) ? null : { id: 's' + (++sid), emb: q.id != null ? q.id : i, mix: m, lang: C.lang3(q.language), n: 'z innego źródła' + (q.title ? ' · ' + C.txt(q.title) : '') })).filter(Boolean);
+  x.sl = x.sl.concat(m.subs); orderSubs();
+}
+// komputer porownuje oba dzwieki i sam liczy przesuniecie; film w tym czasie leci dalej
+function alignMix(t) {
+  const x = X, m = x.mix, au = m.list.filter((q) => q.track === 'audio');
+  if (m.busy) return m.busy;
+  if (!au.length || !m.own || m.rate !== 1) { m.tried = true; return Promise.resolve(false); }
+  toast('Dopasowuję do obrazu, to może potrwać do minuty…'); m.msg = 'Dopasowuję…';
+  const end = (ok, msg) => { m.busy = null; m.tried = true; m.msg = msg; if (X === x && x.panel) x.panel(); return ok; };
+  m.busy = C.mixAlign(x.url, 0, m, t || 0, now(), m.vd).then((r) => { if (r.ok) m.off = r.off; return end(!!r.ok, r.ok ? 'Dopasowane' : 'Nie udało się dopasować, ustaw ręcznie'); }, () => end(false, 'Nie udało się dopasować, ustaw ręcznie'));
+  return m.busy;
+}
+function reMix(wait) { const x = X; clearTimeout(x.mt); x.mt = setTimeout(() => { if (X !== x) return; x.good && save(); x.trans = ''; load(x.o.src, now()); }, wait || 0); }
+function takeAudio(i) {
+  const x = X, m = x.mix, q = m.list.filter((y) => y.track === 'audio')[i], was = mixed();
+  if (m.aud === i) return;
+  const set = () => { if (X !== x || x.mix !== m) return; m.aud = i; m.lang = q.language || ''; m.id = mid(); x.mixSet = true; reMix(); if (x.panel) x.panel(); };
+  if (m.tried || was) { set(); return; }
+  C.getText(C.mixUrl(x.url, m, 0, m.vd).replace(/([?&]t=)[^&]*/, '$1' + i), 8000).then(() => alignMix(i).then((ok) => { if (X === x) { toast(ok ? 'Dźwięk dopasowany' : 'Nie udało się dopasować samemu, przesuń dźwięk ręcznie'); set(); } }), () => { toast('Potrzebny jest nowszy program na komputerze: kadr-na-komputer'); });
+}
+function mixPanel() {
+  const x = X, m0 = x.mix;
+  const mv = (d) => () => { const m = x.mix; m.off = clamp(Math.round((m.off + d) * 100) / 100, -300, 300); m.msg = ''; x.mixSet = true; x.pdraw(); if (mixed()) reMix(1200); };
+  const top = new Btns([{ t: 'Dopasuj sam', fn: () => { const m = x.mix, o = m.off; alignMix(m.aud).then((ok) => { if (X === x && ok && o !== m.off && mixed()) reMix(); }); x.pdraw(); } }, { t: '−0,1 s', fn: mv(-0.1) }, { t: '+0,1 s', fn: mv(0.1) }, { t: '−1 s', fn: mv(-1) }, { t: '+1 s', fn: mv(1) }], 'chips', 86);
+  panel('Z innego źródła', (sub) => {
+    const m = x.mix || m0, au = m.list.filter((q) => q.track === 'audio');
+    sub.textContent = `Przesunięcie ${num(m.off)} s` + (m.msg ? ' · ' + m.msg : ' · plus opóźnia, minus przyspiesza');
+    const l = [{ b: 'Własny dźwięk filmu', d: x.o.src.file, on: m.aud == null, fn: () => { if (m.aud != null) { m.aud = null; x.mixSet = true; reMix(); } } }];
+    au.forEach((q, i) => l.push({ b: 'Dźwięk: ' + C.langName(q.language), d: m.rate !== 1 ? 'Ten plik ma inną prędkość, dźwięk będzie się rozjeżdżał' : [String(q.codec || '').toUpperCase(), q.channels > 2 ? 'zamieniany na stereo' : '', C.txt(q.title)].filter(Boolean).join(' · '), on: m.aud === i, fn: () => takeAudio(i) }));
+    (m.subs || []).forEach((s) => l.push({ b: 'Napisy: ' + C.langName(s.lang), d: s.n, on: x.sub === s, fn: () => { x.touched = true; if (x.sub === s) { useSub(null); return; } useSub(s); x.mixSet = true; if (!m.tried) alignMix(0); } }));
+    if (m.list.some((q) => q.track === 'subtitle' && PICT.test(q.codec))) l.push({ b: 'Napisy obrazkowe', d: 'Są w tym pliku, ale Kadr ich nie pokaże', fn: () => {} });
+    l.push({ b: 'Wybierz inne źródło', d: m.src.file, fn: () => { closeTop(); mixPick(); } });
+    l.push({ b: 'Wyłącz łączenie', d: 'Wróć do samego filmu', fn: () => { closeTop(); if (dropMix()) reMix(); } });
+    return l;
+  }, top);
+}
+// zapamietane razem z postepem: to samo zrodlo przy wznowieniu, a w serialu ta sama paczka w nastepnym odcinku
+function packMix() {
+  const x = X, m = x.mix; if (!m || m.aud == null && !(x.sub && x.sub.mix)) return undefined;
+  const s = m.src.s, e = x.o.ep;
+  return { v: e ? e.id : x.o.it.id, a: x.o.src.key, key: m.src.key, group: m.src.group, file: m.src.file, s: { infoHash: s.infoHash, fileIdx: s.fileIdx, url: s.url, sources: (s.sources || []).slice(0, 8) }, aud: m.aud, sub: x.sub && x.sub.mix ? m.subs.indexOf(x.sub) : -1, off: m.off };
+}
+function restoreMix() {
+  const x = X, p = prog.get(x.o.it.id), k = p && p.mix; if (!k || !C.viaPC()) return;
+  const same = k.v === (x.o.ep ? x.o.ep.id : x.o.it.id);
+  const src = x.o.list.filter((s) => s.ok && (same ? s.key === k.key : k.group && s.group === k.group))[0] || same && { s: k.s, key: k.key, group: k.group, file: k.file, tags: [] };
+  if (!src || src.key === x.o.src.key) return;
+  const go = () => openMix(src).then((m) => {
+    if (X !== x || x.mix) return;
+    x.mix = m; addMixSubs(); const exact = same && k.a === x.o.src.key; m.off = k.off; m.tried = exact;
+    (exact ? Promise.resolve() : alignMix(k.aud)).then(() => {
+      if (X !== x || x.mix !== m) return;
+      if (k.sub >= 0 && m.subs[k.sub]) { x.touched = true; useSub(m.subs[k.sub]); }
+      const q = m.list.filter((y) => y.track === 'audio')[k.aud]; x.mixSet = true;
+      if (k.aud != null && q) { m.aud = k.aud; m.lang = q.language || ''; reMix(); }
+    });
+  }).catch(() => { if (X === x) toast('Źródło z dźwiękiem lub napisami nie odpowiada'); });
+  const w = setInterval(() => { if (X !== x) clearInterval(w); else if (x.good) { clearInterval(w); go(); } }, 300);
 }
 function audioPanel() {
   const x = X;
@@ -337,10 +435,11 @@ function audioPanel() {
     const l = [];
     if (x.hls && x.hls.audioTracks.length) x.hls.audioTracks.forEach((t, i) => l.push({ b: C.langName(t.lang), d: t.name, on: x.hls.audioTrack === i, fn: () => { x.hls.audioTrack = i; } }));
     else tracks('audioTracks').forEach((q, k) => l.push({ b: C.langName(q.lang), d: q.label, on: q.on, fn: () => pickAudio(k) }));
-    if (cfg.server && x.url && !x.trans) l.push({ b: 'Napraw dźwięk', d: 'Gdy film nie ma dźwięku. Komputer zamieni sam dźwięk, obraz zostanie bez zmian', fn: () => {
+    if (cfg.server && x.url && !x.trans && !mixed()) l.push({ b: 'Napraw dźwięk', d: 'Gdy film nie ma dźwięku. Komputer zamieni sam dźwięk, obraz zostanie bez zmian', fn: () => {
       if (layers.length) layers[layers.length - 1].close(); repairAudio();
     } });
     sub.textContent = l.length ? '' : 'Telewizor nie udostępnia ścieżek dźwiękowych tego pliku.';
+    if (x.url) l.push(mixRow());
     return l;
   });
 }
