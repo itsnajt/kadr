@@ -32,3 +32,7 @@ Osobna strona do YouTube na pilota: https://itsnajt.github.io/kadr/tuba/. Używa
 ## yt
 
 Kopia projektu [N1TR00C-n1tr0-247ad](https://github.com/N1TR00C/N1TR00C-n1tr0-247ad) (GPL-3.0; na bazie NicholasBly/youtube-webos i webwurm/vidaa-ytb) dla telewizorów VIDAA: https://itsnajt.github.io/kadr/yt/index.html. Zmiany: polskie napisy startowe, szybszy start i lżejsze ustawienia domyślne, automatyczny wybór połączenia, opcje w Ustawieniach YouTube (na wzór [TizenTube](https://github.com/reisxd/TizenTube), GPL-3.0). Projekt nieoficjalny, niezwiązany z YouTube.
+
+## youtube-komputer
+
+Mała przeglądarka na Windows, która otwiera youtube.com/tv ze skryptem z `yt/`. Budowanie: skopiuj `yt/userScript.js` i `yt/LICENSE` do `youtube-komputer`, potem `npx @electron/packager youtube-komputer "YouTube TV" --platform=win32 --arch=x64 --electron-version=45.8.2 --icon=youtube-komputer/icon.ico`. GPL-3.0.

@@ -1,0 +1,6 @@
+YouTube TV - prosta przegladarka na jedna strone (youtube.com/tv) ze skryptem bez reklam.
+Projekt nieoficjalny, niezwiazany z YouTube. Licencja GPL-3.0 (plik LICENSE).
+Skrypt: NicholasBly/youtube-webos, N1TR00C-n1tr0-247ad, webwurm/vidaa-ytb; opcje na wzor reisxd/TizenTube.
+Kod: https://github.com/itsnajt/kadr (folder youtube-komputer)
+
+Strzalki = ruch, Enter = OK, Esc = wstecz, 0 = opcje, F11 = pelny ekran, F5 = od nowa
