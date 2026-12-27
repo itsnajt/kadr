@@ -76,13 +76,13 @@ function handOver() {
 }
 function state(s) {
   const x = X; if (!x) return;
-  if (s === 1) { if (!x.started) { x.started = true; rate(); hist.put(Object.assign({}, x.it, { pos: 0, seen: Date.now(), t0: 1 })); save(); show(3500); } }
+  if (s === 1) { if (!x.started) { x.started = true; if (x.it.name === 'Film z linku') { try { const d = yt.getVideoData(); if (d.title) { x.it.name = x.h.textContent = d.title; x.it.ch = d.author || ''; x.sub(); } } catch (e) { /* zostaje nazwa zastepcza */ } } rate(); hist.put(Object.assign({}, x.it, { pos: 0, seen: Date.now(), t0: 1 })); save(); show(3500); } }
   btns(); if (s === 2) show();
   if (s === 0) { save(true); const n = after(); if (cfg.autoNext && n) play(n, x.list); else { x.zone = 1; say(n ? 'Koniec. Wybierz „Następny” albo wróć.' : 'Koniec filmu.'); } }
 }
 function fail(c, m) {
   const x = X; if (!x || x.err) return; x.err = true; const n = after();
-  dialog('Nie mogę tego odtworzyć', m || (c === 101 || c === 150 ? 'Autor nie pozwala oglądać tego filmu poza YouTube.' : c === 100 ? 'Film usunięto albo jest prywatny.' : c === 153 ? 'YouTube nie rozpoznał tej strony. Otwórz Tubę przez GitHub Pages.' : 'Odtwarzacz YouTube zgłosił błąd ' + c + '. Ten telewizor może mieć zbyt starą przeglądarkę.'),
+  dialog('Nie mogę tego odtworzyć', m || (c === 101 || c === 150 ? 'YouTube nie zgadza się odtworzyć tego filmu tutaj. Zwykle autor wyłączył oglądanie poza YouTube. Jeśli dzieje się tak przy każdym filmie, YouTube blokuje to połączenie, np. przez VPN.' : c === 100 ? 'Film usunięto albo jest prywatny.' : c === 153 ? 'YouTube nie rozpoznał tej strony. Otwórz Tubę przez GitHub Pages.' : 'Odtwarzacz YouTube zgłosił błąd ' + c + '. Ten telewizor może mieć zbyt starą przeglądarkę.'),
     [n && { t: 'Następny film', ic: 'next', fn: () => play(n, x.list) }, { t: 'Wróć', ic: 'back', fn: stop }].filter(Boolean)).onclose = () => { if (X === x && x.err) setTimeout(() => { if (X === x && x.err) stop(); }); };
 }
 function tick() {
