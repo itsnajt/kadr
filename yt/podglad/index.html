@@ -14,7 +14,7 @@ html,body{margin:0;height:100%;background:#0a0d13;color:#fff;font-family:Roboto,
 <script>
 /* Podglad wygladu bez polaczenia z YouTube na telewizor. Ustawienia zyja tylko w pamieci tej karty. */
 (function(){
-var m={'ytaf-configuration':JSON.stringify({kadrLook:true,shortcut_key_0:'yt_settings'}),'kadr-yt-0':'1','kadr-yt-look':'1','kadr-yt-thumb':'1'};
+var m={'ytaf-configuration':JSON.stringify({kadrLook:true,shortcut_key_0:'yt_settings'}),'kadr-yt-0':'1','kadr-yt-look':'1','kadr-yt-thumb':'1','kadr-yt-nowy':'1'};
 var st={getItem:function(k){return k in m?m[k]:null},setItem:function(k,v){m[k]=String(v)},removeItem:function(k){delete m[k]},clear:function(){m={}},key:function(i){return Object.keys(m)[i]||null}};
 Object.defineProperty(st,'length',{get:function(){return Object.keys(m).length}});
 try{Object.defineProperty(window,'localStorage',{configurable:true,value:st})}catch(e){}
