@@ -24,3 +24,7 @@ Przy zmianie programu zwiększ `VERSION` w `komputer/kadr_pc.py`, inaczej nikt n
 ## Dźwięk i napisy z innego źródła
 
 W odtwarzaczu: Dźwięk > Z innego źródła. Obraz zostaje, a komputer dokłada dźwięk lub napisy z drugiego pliku i sam liczy przesunięcie.
+
+## Tuba
+
+Osobna strona do YouTube na pilota: https://itsnajt.github.io/kadr/tuba/. Używa oficjalnego odtwarzacza i YouTube Data API. Potrzebny własny darmowy klucz API; zostaje w przeglądarce, nie wpisuj go do repozytorium.
