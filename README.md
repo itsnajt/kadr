@@ -28,3 +28,7 @@ W odtwarzaczu: Dźwięk > Z innego źródła. Obraz zostaje, a komputer dokłada
 ## Tuba
 
 Osobna strona do YouTube na pilota: https://itsnajt.github.io/kadr/tuba/. Używa oficjalnego odtwarzacza i YouTube Data API. Potrzebny własny darmowy klucz API; zostaje w przeglądarce, nie wpisuj go do repozytorium.
+
+## yt
+
+Kopia projektu [N1TR00C-n1tr0-247ad](https://github.com/N1TR00C/N1TR00C-n1tr0-247ad) (GPL-3.0; na bazie NicholasBly/youtube-webos i webwurm/vidaa-ytb) dla telewizorów VIDAA: https://itsnajt.github.io/kadr/yt/index.html. Zmiany: polskie napisy startowe, domyślnie pełne animacje. Projekt nieoficjalny, niezwiązany z YouTube.

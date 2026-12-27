@@ -1,0 +1,810 @@
+# N1TR0 YouTube Lite v0.7.69, Hisense VIDAA, 27.12.2026 (GPL-3.0)
+# YouTube Extended 0.8.5 (stable) https://github.com/NicholasBly/youtube-webos/tree/0.8.5
+# Base commit e6840cc494b73d321c9c810c442acc962eb4890a
+# VIDAA remote and seek adapter based on https://github.com/webwurm/vidaa-ytb
+# Commit 0b54211283aac7f5ac7b2a6b94f9de540eaa619f with N1TR0 v0.7.67 changes.
+# On a clean checkout of the base commit, apply this patch from the repository root.
+# git -c core.autocrlf=false apply userScript-changes.patch
+# npm ci --ignore-scripts
+# npm run build
+# Copy dist/webOSUserScripts/userScript.js to the N1TR0 app root.
+# Keep the N1TR0 launcher, boot, assets and license files. No LG launcher is needed.
+# The TV player is loaded at runtime from YouTube.
+# v0.7.69 compacts UI Tweaks on VIDAA without removing controls.
+
+diff --git a/src/core/config-options.js b/src/core/config-options.js
+--- a/src/core/config-options.js
++++ b/src/core/config-options.js
+@@ -165,6 +165,12 @@
+ };
+ 
+ export const configOptions = new Map([
++  ['n1troGlassText', { default: false, desc: 'Glas nur bei Texten (Player-Leiste normal)' }],
++  ['n1troUiMode', { default: 'animation', desc: 'UI-Modus' }],
++  ['n1troInfoBox', { default: false, desc: 'N1TR0 Infokasten (Diagnose)' }],
++  ['n1troBuffer4k', { default: 'standard', desc: '4K-Puffer' }],
++  ['n1troLoudness', { default: true, desc: 'YouTube-Lautstärkeangleichung' }],
++  ['n1troShowYouThere', { default: false, desc: '„Schaust du noch?“ anzeigen' }],
+   ['uiTheme', { default: 'blue-force-field', desc: 'UI Theme' }],
+   ['enableAdBlock', { default: true, desc: 'Ad Blocking' }],
+   ['enableTrackingBlock', { default: false, desc: 'Reduce Telemetry & Tracking' }],
+@@ -266,6 +272,7 @@
+ // The shortcut bindings: 5 skips to the next chapter by default, red is the
+ // OLED overlay, green this panel, blue the SponsorBlock skip.
+ const SHORTCUT_DEFAULTS = {
++  0: window.__YOUTUBE_PLATFORM__ === 'vidaa' ? 'config_menu' : 'none',
+   5: 'chapter_skip',
+   red: 'oled_toggle',
+   green: 'config_menu',
+@@ -281,3 +288,15 @@
+ for (const [key, value] of Object.entries(segmentTypes)) {
+   configOptions.set(`${key}Color`, { default: value.color, desc: `Color for ${value.name}` });
+ }
++
++export const n1troUiModes = {
++  animation: 'Weniger Animation',
++  memory: 'Sparmodus',
++  full: 'Volle Animation'
++};
++
++export const n1troBuffer4kModes = {
++  standard: '35 MB (Standard)',
++  mb40: '40 MB',
++  mittel: '45 MB'
++};
+diff --git a/src/core/seek.js b/src/core/seek.js
+new file mode 100644
+--- /dev/null
++++ b/src/core/seek.js
+@@ -0,0 +1,36 @@
++// VIDAA transport adapted from webwurm/vidaa-ytb 0b54211.
++import { SELECTORS } from './selectors.js';
++
++export function seekTarget(video, time) {
++  if (window.__YOUTUBE_PLATFORM__ !== 'vidaa') return time;
++  const duration = video.duration;
++  time = Math.max(0, time);
++  return Number.isFinite(duration) && duration > 0
++    ? Math.min(time, Math.max(0, duration - 0.75))
++    : time;
++}
++
++export function seekVideoTo(video, time) {
++  if (!video || !Number.isFinite(time)) return false;
++  if (window.__YOUTUBE_PLATFORM__ === 'vidaa') {
++    if (video.isConnected === false) return false;
++    time = seekTarget(video, time);
++    const player =
++      document.getElementById(SELECTORS.PLAYER_ID) ||
++      document.querySelector(SELECTORS.HTML5_PLAYER_FALLBACK);
++    if (player && typeof player.seekTo === 'function') {
++      try {
++        player.seekTo(time, true);
++        return true;
++      } catch {
++        /* Native seek below. */
++      }
++    }
++  }
++  try {
++    video.currentTime = time;
++    return true;
++  } catch {
++    return false;
++  }
++}
+diff --git a/src/core/vidaa.js b/src/core/vidaa.js
+new file mode 100644
+--- /dev/null
++++ b/src/core/vidaa.js
+@@ -0,0 +1,155 @@
++// VIDAA remote mapping adapted from webwurm/vidaa-ytb 0b54211 (GPL-3.0).
++import { SYNTHETIC_KEY_FLAG } from './remote.js';
++
++export function installVidaaKeyNormalizer() {
++  if (typeof window === 'undefined' || window.__vidaaKeyNormalizerInstalled) return;
++  window.__vidaaKeyNormalizerInstalled = true;
++
++  const isTextInputFocused = (target) => {
++    const el = target || document.activeElement;
++    if (!el) return false;
++    const tag = el.tagName;
++    if (tag === 'INPUT') {
++      const type = (el.type || 'text').toLowerCase();
++      return (
++        type === 'text' ||
++        type === 'search' ||
++        type === 'password' ||
++        type === 'email' ||
++        type === 'url' ||
++        type === 'tel' ||
++        type === 'number'
++      );
++    }
++    return tag === 'TEXTAREA' || Boolean(el.isContentEditable);
++  };
++
++  const dispatchNormalizedKey = (type, originalEvent, mappedCode, mappedKey) => {
++    let evt;
++    try {
++      evt = new KeyboardEvent(type, {
++        bubbles: true,
++        cancelable: true,
++        composed: true,
++        view: window,
++        key: mappedKey,
++        code: mappedKey,
++        keyCode: mappedCode,
++        which: mappedCode
++      });
++    } catch {
++      evt = document.createEvent('KeyboardEvent');
++      evt.initEvent(type, true, true);
++    }
++
++    // A translated remote press still belongs to the user. The 0.8.5
++    // panel ignores keys generated by the mod itself (e.g. Shorts).
++    if (originalEvent[SYNTHETIC_KEY_FLAG]) evt[SYNTHETIC_KEY_FLAG] = true;
++    evt.__vidaaNormalized = true;
++
++    const desc = { get: () => mappedCode };
++    const keyDesc = { get: () => mappedKey };
++    try {
++      Object.defineProperties(evt, {
++        keyCode: desc,
++        which: desc,
++        key: keyDesc,
++        code: keyDesc
++      });
++    } catch {
++      // Ignore readonly descriptor failure
++    }
++
++    const target = originalEvent.target || document.activeElement || document.body;
++    target.dispatchEvent(evt);
++  };
++
++  const handleKeyEvent = (evt) => {
++    if (evt.__vidaaNormalized) return;
++
++    const code = evt.keyCode || evt.which;
++
++    // 1. Touche Retour sur télécommande VIDAA (8 = Backspace/Back sur VIDAA, 461 = Back, 10009 = Return)
++    if (code === 8 || code === 461 || code === 10009) {
++      if (code === 8 && isTextInputFocused(evt.target)) {
++        return; // Laisse supprimer un caractère dans un vrai champ de saisie
++      }
++
++      // Si le panneau d'options YouTube Extended est ouvert, le gestionnaire UI va le fermer
++      // Pour YouTube TV (kabuki), la touche Retour standard est Escape (keyCode 27)
++      evt.preventDefault();
++      evt.stopPropagation();
++      dispatchNormalizedKey(evt.type, evt, 27, 'Escape');
++      return;
++    }
++
++    // 2. Touches Avance / Retour rapide alternatives sur certaines télécommandes Hisense VIDAA
++    if (code === 427) {
++      evt.preventDefault();
++      evt.stopPropagation();
++      dispatchNormalizedKey(evt.type, evt, 417, 'MediaFastForward');
++    } else if (code === 428) {
++      evt.preventDefault();
++      evt.stopPropagation();
++      dispatchNormalizedKey(evt.type, evt, 412, 'MediaRewind');
++    } else if ((code === 113 || code === 93 || code === 457) && !isTextInputFocused(evt.target)) {
++      // F2 (113), ContextMenu (93) ou Info/Menu TV (457) -> Bouton Vert (404) pour ouvrir le menu du mod
++      evt.preventDefault();
++      evt.stopPropagation();
++      dispatchNormalizedKey(evt.type, evt, 404, 'Green');
++    }
++  };
++
++  window.addEventListener('keydown', handleKeyEvent, true);
++  window.addEventListener('keyup', handleKeyEvent, true);
++}
++
++// Some VIDAA keyboards change the field without input events.
++// Only poll while an editable field is focused.
++export function installVidaaKeyboardFix() {
++  let timer = null;
++  let field = null;
++  let value = '';
++  function stop() {
++    if (timer !== null) clearInterval(timer);
++    timer = field = null;
++    value = '';
++  }
++  function watch(el) {
++    if (field === el) return;
++    stop();
++    if (!el || (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA')) return;
++    if (
++      el.tagName === 'INPUT' &&
++      !/^(?:text|search|email|url|tel|password|number)$/.test(el.type || 'text')
++    ) {
++      return;
++    }
++    field = el;
++    value = field.value;
++    timer = setInterval(() => {
++      if (!field || field !== document.activeElement) return stop();
++      if (value === field.value) return;
++      value = field.value;
++      const target = field;
++      target.dispatchEvent(new Event('input', { bubbles: true }));
++      if (field === target) target.dispatchEvent(new Event('change', { bubbles: true }));
++    }, 250);
++  }
++  document.addEventListener('focusin', (e) => watch(e.target), true);
++  document.addEventListener(
++    'focusout',
++    (e) => {
++      if (e.target === field) stop();
++    },
++    true
++  );
++  document.addEventListener(
++    'input',
++    (e) => {
++      if (field && e.target === field) value = field.value;
++    },
++    true
++  );
++  watch(document.activeElement);
++}
+diff --git a/src/core/webos.js b/src/core/webos.js
+--- a/src/core/webos.js
++++ b/src/core/webos.js
+@@ -33,6 +33,9 @@
+     return cachedWebOSVersion;
+   }
+ 
++  // The TV bootstrap supplies YouTube a compatibility UA. The real VIDAA
++  // engine needs the legacy layout, without LG's webOS 3/4 buffer limiter.
++  if (window.__YOUTUBE_PLATFORM__ === 'vidaa') return (cachedWebOSVersion = 6);
+   const ua = window.navigator.userAgent;
+ 
+   // 1. Check Platform Year
+diff --git a/src/features/adblock/constants.js b/src/features/adblock/constants.js
+--- a/src/features/adblock/constants.js
++++ b/src/features/adblock/constants.js
+@@ -36,6 +36,8 @@
+ 
+ export const CONFIG_KEYS = {
+   ADBLOCK: 'enableAdBlock',
++  LOUDNESS: 'n1troLoudness',
++  SHOW_YOU_THERE: 'n1troShowYouThere',
+   TRACKING: 'enableTrackingBlock',
+   SHORTS: 'removeGlobalShorts',
+   LIVE: 'removeLiveVideos',
+diff --git a/src/features/adblock/flags.js b/src/features/adblock/flags.js
+--- a/src/features/adblock/flags.js
++++ b/src/features/adblock/flags.js
+@@ -21,6 +21,8 @@
+ // Singleton passed to the filters, refreshed by recomputeFilterFlags() rather
+ // than re-allocated on every JSON.parse.
+ export const cfgFlags = {
++  stripLoudness: false,
++  suppressYouThere: false,
+   enableAdBlock: false,
+   enableTrackingBlock: false,
+   removeGlobalShorts: false,
+@@ -55,6 +57,8 @@
+   const adBlock = !!cfgSnapshot[CONFIG_KEYS.ADBLOCK];
+ 
+   cfgFlags.enableAdBlock = adBlock;
++  cfgFlags.stripLoudness = cfgSnapshot[CONFIG_KEYS.LOUDNESS] === false;
++  cfgFlags.suppressYouThere = cfgSnapshot[CONFIG_KEYS.SHOW_YOU_THERE] === false;
+   // Tracking Block, the Shorts, Live, Top live games and Most relevant filters
+   // and the guest-prompt filter are Ad Blocking's own: the panel greys them out
+   // while Ad Blocking is off, so they genuinely do nothing then.
+diff --git a/src/features/adblock/parse-hook.js b/src/features/adblock/parse-hook.js
+--- a/src/features/adblock/parse-hook.js
++++ b/src/features/adblock/parse-hook.js
+@@ -16,6 +16,7 @@
+ import { filterParsedResponse } from '../force-codec/hooks.js';
+ import { fc } from '../force-codec/state.js';
+ import { log } from './log.js';
++import { filterPlayerExtras } from './vidaa.js';
+ 
+ let origParse = null;
+ // A step for every object parsed past the size gate, before the InnerTube
+@@ -62,7 +63,18 @@
+   // The rows-ahead pass (on by default) needs every response, so they all go
+   // through.
+   // JSON.parse reads no `this`.
+-  if (typeof text !== 'string' || text.length < 500) return origParse(text, reviver);
++  if (typeof text !== 'string' || text.length < 500) {
++    const data = origParse(text, reviver);
++    if (!data || typeof data !== 'object') return data;
++    if (
++      data.playerResponse ||
++      (cfgFlags.suppressYouThere && data.messages) ||
++      (cfgFlags.stripLoudness && (data.playerConfig || data.streamingData))
++    ) {
++      return filterPlayerExtras(data);
++    }
++    return data;
++  }
+   return parseAndFilter(text, reviver);
+ }
+ 
+@@ -80,6 +92,9 @@
+ 
+   const data = origParse(text, reviver);
+   if (!data || typeof data !== 'object') return data;
++  if (data.messages || data.playerResponse || data.streamingData || data.playerConfig) {
++    filterPlayerExtras(data);
++  }
+   if (parsedObjectStep !== null) parsedObjectStep(data);
+   if (
+     data.responseContext === undefined &&
+diff --git a/src/features/adblock/vidaa.js b/src/features/adblock/vidaa.js
+new file mode 100644
+--- /dev/null
++++ b/src/features/adblock/vidaa.js
+@@ -0,0 +1,78 @@
++// N1TR0 0.7.68. Keep manual pauses, other prompts and the user's volume setting.
++import { cfgFlags } from './flags.js';
++
++function removeYouThere(messages) {
++  if (!Array.isArray(messages)) return;
++  for (let i = messages.length - 1; i >= 0; i--) {
++    const item = messages[i];
++    if (item && item.youThereRenderer) messages.splice(i, 1);
++  }
++}
++
++const LOUDNESS_AUDIO_KEYS = [
++  'loudnessDb',
++  'perceptualLoudnessDb',
++  'trackAbsoluteLoudnessLkfs',
++  'loudnessTargetLkfs',
++  'loudnessNormalizationConfig'
++];
++function stripLoudnessPlayer(pr) {
++  if (!pr || typeof pr !== 'object') return 0;
++  let n = 0;
++  const ac = pr.playerConfig && pr.playerConfig.audioConfig;
++  if (ac) {
++    for (let i = 0; i < LOUDNESS_AUDIO_KEYS.length; i++) {
++      if (ac[LOUDNESS_AUDIO_KEYS[i]] !== undefined) {
++        delete ac[LOUDNESS_AUDIO_KEYS[i]];
++        n++;
++      }
++    }
++  }
++  const sd = pr.streamingData;
++  if (sd) {
++    const lists = [sd.adaptiveFormats, sd.formats];
++    for (let i = 0; i < lists.length; i++) {
++      const l = lists[i];
++      if (!Array.isArray(l)) continue;
++      for (let j = 0; j < l.length; j++) {
++        const f = l[j];
++        if (!f) continue;
++        if (f.loudnessDb !== undefined) {
++          delete f.loudnessDb;
++          n++;
++        }
++        if (f.trackAbsoluteLoudnessLkfs !== undefined) {
++          delete f.trackAbsoluteLoudnessLkfs;
++          n++;
++        }
++      }
++    }
++  }
++  return n;
++}
++function stripLoudnessData(data) {
++  let n = 0;
++  if (data.playerConfig || data.streamingData) n += stripLoudnessPlayer(data);
++  if (data.playerResponse) n += stripLoudnessPlayer(data.playerResponse);
++  if (n) window.__n1troLoudParse = (window.__n1troLoudParse || 0) + 1;
++}
++
++// Only known player fields. No walk over search results or recommendations.
++export function filterPlayerExtras(data) {
++  try {
++    if (cfgFlags.suppressYouThere) {
++      if (data.messages) removeYouThere(data.messages);
++      if (data.playerResponse) removeYouThere(data.playerResponse.messages);
++    }
++  } catch {
++    /* A reviver can return frozen data. */
++  }
++  if (cfgFlags.stripLoudness) {
++    try {
++      stripLoudnessData(data);
++    } catch {
++      /* Keep the native result usable. */
++    }
++  }
++  return data;
++}
+diff --git a/src/features/sponsorblock/blue-key.js b/src/features/sponsorblock/blue-key.js
+--- a/src/features/sponsorblock/blue-key.js
++++ b/src/features/sponsorblock/blue-key.js
+@@ -1,10 +1,11 @@
+ // The blue key: the manual skip of an offered segment, the jump to the
+ // highlight, and the seek back to the previous segment.
++import { seekVideoTo, seekTarget } from '../../core/seek.js';
+ import { configGetAll } from '../../core/config.js';
+ import { showNotification } from '../../ui/toast/index.js';
+ import { capitalize } from '../../core/text.js';
+ import { TIMING } from './constants.js';
+-import { aimPast, armSkipWatchdog, clearManualNotification } from './skipping.js';
++import { aimPast, startSkip, clearManualNotification } from './skipping.js';
+ 
+ /**
+  * Seeks to the video's highlight unless Highlight is set to Disable; false when there is no
+@@ -16,7 +17,7 @@
+   const mode = configGetAll().sbMode_highlight;
+   if (!mode || mode === 'disable') return false;
+ 
+-  sb.video.currentTime = sb.highlightSegment.segment[0];
++  if (!seekVideoTo(sb.video, sb.highlightSegment.segment[0])) return false;
+   sb.requestAF(() => showNotification('Jumped to Highlight'));
+   return true;
+ }
+@@ -36,7 +37,10 @@
+   if (!targetSeg) return false;
+ 
+   sb.tempWhitelistIndex = targetSeg.originalIndex;
+-  sb.video.currentTime = targetSeg.start;
++  if (!seekVideoTo(sb.video, targetSeg.start)) {
++    sb.tempWhitelistIndex = -1;
++    return false;
++  }
+ 
+   const title = capitalize(targetSeg.categoryName);
+   sb.requestAF(() => showNotification(`Seeked to ${title}`));
+@@ -46,11 +50,11 @@
+ /** The blue key: skips the offered manual segment, else jumps to the highlight; false when neither applies. */
+ export function manualSkipOrHighlight(sb) {
+   if (sb.currentManualSegment && sb.video) {
+-    sb.isSkipping = true;
+-    // `seeked` clears the latch; the watchdog covers a seek that never reports.
+-    armSkipWatchdog(sb);
+-    const end = sb.currentManualSegment.end;
+-    sb.video.currentTime = end;
++    const segment = sb.currentManualSegment;
++    const end = seekTarget(sb.video, segment.end);
++    if (sb.recentSkips && end <= sb.video.currentTime) return false;
++    if (!startSkip(sb, end)) return false;
++    if (sb.recentSkips) sb.recentSkips.set(segment.originalIndex, Date.now());
+     // The landing point is aimed past at once, as after an auto skip.
+     aimPast(sb, end);
+ 
+diff --git a/src/features/sponsorblock/chain.js b/src/features/sponsorblock/chain.js
+--- a/src/features/sponsorblock/chain.js
++++ b/src/features/sponsorblock/chain.js
+@@ -19,6 +19,7 @@
+ 
+   /** The metadata arrived: drop the wait and run the chain skip. */
+   const handler = () => {
++    if (!sb.chainRetry || sb.chainRetry.handler !== handler || sb.video !== video) return;
+     cancelChainRetry(sb);
+     if (!sb.isDestroyed) executeChainSkip(sb, video);
+   };
+@@ -33,13 +34,14 @@
+  * cannot say where it is yet, and is waited for.
+  */
+ export function executeChainSkip(sb, video) {
+-  if (!video || sb.isDestroyed) return;
++  if (!video || sb.isDestroyed || sb.isSkipping || sb.video !== video) return;
+ 
+   if (video.readyState === 0) {
+-    retryOnMetadata(sb, video);
++    if (!sb.chainRetry || sb.chainRetry.video !== video) retryOnMetadata(sb, video);
+     return;
+   }
+ 
++  if (sb.chainRetry) cancelChainRetry(sb);
+   const first = sb.skipSegments[0];
+   if (!first || video.currentTime > TIMING.CHAIN_START) return;
+   if (first.start >= TIMING.CHAIN_START || first.mode !== 'auto_skip') return;
+diff --git a/src/features/sponsorblock/index.js b/src/features/sponsorblock/index.js
+--- a/src/features/sponsorblock/index.js
++++ b/src/features/sponsorblock/index.js
+@@ -100,6 +100,8 @@
+     this.chainRetry = null;
+     this.isSkipping = false;
+     this.skipWatchdogTimer = null;
++    this.pendingSeekTarget = null;
++    this.recentSkips = window.__YOUTUBE_PLATFORM__ === 'vidaa' ? new Map() : null;
+ 
+     // The manual-skip prompt and the muted segment.
+     this.activeManualNotification = null;
+@@ -256,6 +258,9 @@
+     stopHighFreqLoop(this);
+     leaveMutedSegment(this);
+     cancelChainRetry(this);
++    clearSkipWatchdog(this);
++    this.isSkipping = false;
++    this.pendingSeekTarget = null;
+     if (this.videoBag) this.videoBag.dispose();
+     this.videoBag = null;
+     this.video = null;
+@@ -319,7 +324,6 @@
+     if (this.abortFetch) this.abortFetch();
+ 
+     clearManualNotification(this);
+-    clearSkipWatchdog(this);
+     stopBarRetry(this);
+     disconnectObservers(this);
+     if (this.videoWait) {
+diff --git a/src/features/sponsorblock/skipping.js b/src/features/sponsorblock/skipping.js
+--- a/src/features/sponsorblock/skipping.js
++++ b/src/features/sponsorblock/skipping.js
+@@ -1,6 +1,7 @@
+ // Playback-time behaviour: aiming at the next segment, the timeupdate
+ // listener, the per-frame loop near a segment and the skip itself, which the
+ // chain at the start (chain.js) takes too. The blue key is blue-key.js.
++import { seekVideoTo, seekTarget } from '../../core/seek.js';
+ import { configGetAll } from '../../core/config.js';
+ import { showNotification } from '../../ui/toast/index.js';
+ import { capitalize } from '../../core/text.js';
+@@ -90,7 +91,8 @@
+  * does not blink it off and on.
+  */
+ export function resetSegmentTracking(sb) {
+-  const time = sb.video ? sb.video.currentTime : NaN;
++  let time = sb.video ? sb.video.currentTime : NaN;
++  if (sb.isSkipping && sb.pendingSeekTarget != null) time = sb.pendingSeekTarget;
+   if (!sb.skipSegments.length || isNaN(time)) {
+     sb.nextSegmentIndex = 0;
+     sb.nextSegmentStart = sb.skipSegments.length ? sb.skipSegments[0].start : Infinity;
+@@ -137,6 +139,7 @@
+     if (!sb.isDestroyed && sb.isSkipping) {
+       sb.logger.info("'seeked' never fired after a skip: watchdog reset");
+       sb.isSkipping = false;
++      sb.pendingSeekTarget = null;
+       resetSegmentTracking(sb);
+     }
+   }, TIMING.SKIP_WATCHDOG_MS);
+@@ -176,6 +179,13 @@
+ /** Whether an auto-skip segment is skipped now, or left alone. */
+ function shouldSkip(sb, seg, segmentIdx, currentTime) {
+   if (seg.originalIndex === sb.tempWhitelistIndex) return false;
++  if (
++    sb.recentSkips &&
++    sb.recentSkips.has(seg.originalIndex) &&
++    Date.now() - sb.recentSkips.get(seg.originalIndex) < 5000
++  ) {
++    return false;
++  }
+   if (configGetAll().skipSegmentsOnce && sb.skippedSegmentIndices.has(seg.originalIndex)) {
+     return false;
+   }
+@@ -229,23 +239,35 @@
+   return { jumpTarget, categories, indices };
+ }
+ 
++export function startSkip(sb, target) {
++  if (sb.isSkipping || sb.isDestroyed) return false;
++  sb.isSkipping = true;
++  sb.pendingSeekTarget = target;
++  armSkipWatchdog(sb);
++  if (seekVideoTo(sb.video, target)) return true;
++  clearSkipWatchdog(sb);
++  sb.isSkipping = false;
++  sb.pendingSeekTarget = null;
++  return false;
++}
++
+ /** Performs the skip, then aims at whatever follows the landing point. */
+ function skipTo(sb, segmentIdx, currentTime, { jumpTarget, categories, indices }) {
++  jumpTarget = seekTarget(sb.video, jumpTarget);
+   if (jumpTarget <= currentTime + TIMING.SKIP_MIN_MOVE) {
+     // Nothing ahead to skip: the segment ends here, or a manual one starts
+     // here. Aim past it without booking or announcing a skip.
+     aimPast(sb, jumpTarget);
+     return;
+   }
++  if (!startSkip(sb, jumpTarget)) return;
+   sb.lastSkipTime = currentTime;
+   sb.lastSkippedSegmentIndex = segmentIdx;
+   indices.forEach((idx) => {
+     sb.skippedSegmentIndices.add(idx);
++    if (sb.recentSkips) sb.recentSkips.set(idx, Date.now());
+   });
+ 
+-  sb.isSkipping = true;
+-  armSkipWatchdog(sb);
+-  sb.video.currentTime = jumpTarget;
+   // A jump out of a muted segment ends the mute too: nothing ahead may be left
+   // to drive a timeupdate that would.
+   leaveMutedSegment(sb, jumpTarget);
+diff --git a/src/features/sponsorblock/video-events.js b/src/features/sponsorblock/video-events.js
+--- a/src/features/sponsorblock/video-events.js
++++ b/src/features/sponsorblock/video-events.js
+@@ -57,6 +57,7 @@
+   // destroy() disposes this bag first: no listener here runs on a destroyed handler.
+   listen('seeked', () => {
+     clearSkipWatchdog(sb);
++    sb.pendingSeekTarget = null;
+     stopHighFreqLoop(sb);
+     // A skip of ours landed: it aimed past its landing point already.
+     if (sb.isSkipping) {
+diff --git a/src/features/watch/watch.css b/src/features/watch/watch.css
+--- a/src/features/watch/watch.css
++++ b/src/features/watch/watch.css
+@@ -29,7 +29,7 @@
+ }
+ 
+ /* WEB_PAGE_TYPE_WATCH: YouTube's own body class for the watch page (SELECTORS.WATCH_PAGE_CLASS). */
+-html.ytaf-remove-borders body.WEB_PAGE_TYPE_WATCH .ytaf-watch {
++html.ytaf-remove-borders:not(.n1tro-glass-text) body.WEB_PAGE_TYPE_WATCH .ytaf-watch {
+   background-color: rgba(45, 45, 45, 0.45);
+   background-image: linear-gradient(
+     180deg,
+diff --git a/src/ui/panel/keyboard.js b/src/ui/panel/keyboard.js
+--- a/src/ui/panel/keyboard.js
++++ b/src/ui/panel/keyboard.js
+@@ -262,7 +262,11 @@
+       // A held key's repeats click nothing more; with the pointer in use the
+       // pointer's own click follows.
+       if (!evt.repeat && !pointerActive) clickFocused();
+-    } else if (evt.keyCode === REMOTE_KEYS.BACK.code || evt.keyCode === 27) {
++    } else if (
++      evt.keyCode === REMOTE_KEYS.BACK.code ||
++      evt.keyCode === 27 ||
++      (window.__YOUTUBE_PLATFORM__ === 'vidaa' && (evt.keyCode === 8 || evt.keyCode === 10009))
++    ) {
+       // Back on the remote, Escape on a keyboard.
+       ctx.close();
+     }
+diff --git a/src/ui/panel/pages.css b/src/ui/panel/pages.css
+--- a/src/ui/panel/pages.css
++++ b/src/ui/panel/pages.css
+@@ -171,6 +171,25 @@
+   padding: 0.37vh 1.11vh 1.11vh;
+ }
+ 
++/* VIDAA adds a second section to UI Tweaks. Keep full-size type and
++   keyboard focus. Constrain the scrolling page itself for older flexbox. */
++#ytaf-page-ui-tweaks.n1tro-compact {
++  box-sizing: border-box;
++  max-height: 75vh;
++}
++
++#ytaf-page-ui-tweaks.n1tro-compact label {
++  padding-top: 0.75vh;
++  padding-bottom: 0.75vh;
++  margin-bottom: 0.1vh;
++}
++
++#ytaf-page-ui-tweaks.n1tro-compact .ytaf-help {
++  padding-top: 0.15vh;
++  padding-bottom: 0.45vh;
++  line-height: 1.15;
++}
++
+ /* The small print at the foot of a page (the SponsorBlock credit). */
+ .ytaf-ui-container small {
+   display: block;
+diff --git a/src/ui/panel/pages.js b/src/ui/panel/pages.js
+--- a/src/ui/panel/pages.js
++++ b/src/ui/panel/pages.js
+@@ -13,7 +13,7 @@
+ import { isGuestMode } from '../../core/guest-mode.js';
+ import { getWebOSVersion } from '../../core/webos.js';
+ import { createElement } from '../dom.js';
+-import { SHORTCUT_KEYS } from '../../core/config-options.js';
++import { SHORTCUT_KEYS, n1troBuffer4kModes, n1troUiModes } from '../../core/config-options.js';
+ import {
+   createConfigCheckbox,
+   setUnavailable,
+@@ -224,6 +224,7 @@
+       'Loads the next rows of the home screen and search early, so fast scrolling never reaches empty rows'
+     ),
+     createConfigCheckbox('removeBlackBorders'),
++    ...(window.__YOUTUBE_PLATFORM__ === 'vidaa' ? [createConfigCheckbox('n1troGlassText')] : []),
+     createThemeControl()
+   ];
+ 
+@@ -245,5 +246,17 @@
+     );
+   }
+ 
++  if (window.__YOUTUBE_PLATFORM__ === 'vidaa') {
++    pageUITweaks.classList.add('n1tro-compact');
++    pageUITweaks.appendChild(
++      createSection('N1TR0', [
++        createChoiceControl('n1troUiMode', n1troUiModes),
++        createConfigCheckbox('n1troInfoBox'),
++        createChoiceControl('n1troBuffer4k', n1troBuffer4kModes),
++        createConfigCheckbox('n1troShowYouThere'),
++        createConfigCheckbox('n1troLoudness')
++      ])
++    );
++  }
+   return pageUITweaks;
+ }
+diff --git a/src/ui/shortcuts/seek.js b/src/ui/shortcuts/seek.js
+--- a/src/ui/shortcuts/seek.js
++++ b/src/ui/shortcuts/seek.js
+@@ -3,6 +3,7 @@
+ import { showNotification } from '../toast/index.js';
+ import { sendKey, REMOTE_KEYS } from '../../core/remote.js';
+ import { isShortsPage } from '../../core/page-state.js';
++import { seekVideoTo } from '../../core/seek.js';
+ import { getVideo } from '../../core/dom.js';
+ import { simulateBack } from './helpers.js';
+ import { SELECTORS } from '../../core/selectors.js';
+@@ -134,7 +135,7 @@
+ 
+   // Back always has a chapter start to go to, at worst the video's own.
+   if (targetTime !== -1 && targetTime < video.duration) {
+-    video.currentTime = targetTime;
++    if (!seekVideoTo(video, targetTime)) return;
+     showNotification(direction === 'next' ? 'Next Chapter' : 'Previous Chapter');
+   } else {
+     showNotification('No next chapter');
+@@ -166,7 +167,7 @@
+   if (seekApplyTimer) clearTimeout(seekApplyTimer);
+   seekApplyTimer = setTimeout(() => {
+     if (pendingSeekOffset !== 0) {
+-      video.currentTime += pendingSeekOffset;
++      seekVideoTo(video, video.currentTime + pendingSeekOffset);
+       pendingSeekOffset = 0;
+     }
+   }, 200);
+diff --git a/src/ui/styles/global.css b/src/ui/styles/global.css
+--- a/src/ui/styles/global.css
++++ b/src/ui/styles/global.css
+@@ -85,15 +85,15 @@
+ html.ytaf-remove-borders .app-quality-root .UGcxnc .sjENQb {
+   background-color: transparent !important;
+ }
+-html.ytaf-remove-borders .ltewod.BZ345e {
++html.ytaf-remove-borders:not(.n1tro-glass-text) .ltewod.BZ345e {
+   background-color: #f1f1f1 !important;
+ }
+ /* The metadata pills keep their dim backdrop in yt-fixes.css; this is the
+    gradient variant that goes with Remove Black Borders. */
+-html.ytaf-remove-borders .MIiKQd.CgA6bd,
+-html.ytaf-remove-borders .clJQEe,
+-html.ytaf-remove-borders .dySudf,
+-html.ytaf-remove-borders .ltewod {
++html.ytaf-remove-borders:not(.n1tro-glass-text) .MIiKQd.CgA6bd,
++html.ytaf-remove-borders:not(.n1tro-glass-text) .clJQEe,
++html.ytaf-remove-borders:not(.n1tro-glass-text) .dySudf,
++html.ytaf-remove-borders:not(.n1tro-glass-text) .ltewod {
+   background-color: rgba(45, 45, 45, 0.45) !important;
+   background-image: linear-gradient(
+     180deg,
+diff --git a/src/ui/styles/html-classes.js b/src/ui/styles/html-classes.js
+--- a/src/ui/styles/html-classes.js
++++ b/src/ui/styles/html-classes.js
+@@ -18,6 +18,7 @@
+   { cls: 'ytaf-fix-titles', keys: ['fixMultilineTitles'], on: (c) => !!c.fixMultilineTitles },
+   { cls: 'ytaf-fix-search-font', keys: ['fixSearchFont'], on: (c) => !!c.fixSearchFont },
+   { cls: 'ytaf-remove-borders', keys: ['removeBlackBorders'], on: (c) => !!c.removeBlackBorders },
++  { cls: 'n1tro-glass-text', keys: ['n1troGlassText'], on: (c) => !!c.n1troGlassText },
+   { cls: 'ytaf-theme-red', keys: ['uiTheme'], on: (c) => c.uiTheme === 'classic-red' },
+   { cls: 'ytaf-oled', keys: ['enableOledCareMode'], on: (c) => !!c.enableOledCareMode },
+   {
+diff --git a/src/userScript.js b/src/userScript.js
+--- a/src/userScript.js
++++ b/src/userScript.js
+@@ -41,12 +41,17 @@
+ // Installs itself once its setting is on; the legacy build has a stand-in.
+ import './features/playback-speed/index.js';
+ import { createLogger } from './core/log.js';
++import { installVidaaKeyNormalizer, installVidaaKeyboardFix } from './core/vidaa.js';
+ 
+ const log = createLogger('Main');
+ 
+ // The global hooks, installed once every module has loaded (the codec filter
+ // runs inside the parse hook). The buffer limit is for webOS 3 and 4 only;
+ // the webOS 22+ build aliases it away, so the import is undefined there.
++if (window.__YOUTUBE_PLATFORM__ === 'vidaa') {
++  installVidaaKeyNormalizer();
++  installVidaaKeyboardFix();
++}
+ installParseHook();
+ installStringifyHook();
+ installCodecHooks();
