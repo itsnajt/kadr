@@ -1317,7 +1317,7 @@
       dotStyle.id = 'n1tro-dotfix';
       (d.head || d.documentElement).appendChild(dotStyle);
     }
-    dotStyle.textContent = all.map(function (sel) { return 'html.ytaf-remove-borders ' + sel; }).join(',\n') +
+    dotStyle.textContent = all.map(function (sel) { return 'html ' + sel; }).join(',\n') +
       '{background-color:transparent!important;background-image:none!important;box-shadow:none!important}';
     stats.dots = all.length;
   }
