@@ -2,7 +2,7 @@
 // Zabezpieczenia przegladarki zostaja wlaczone: strona dziala pod wlasnym adresem, w piaskownicy, bez dostepu do komputera.
 const { app, BrowserWindow, session, ipcMain } = require('electron');
 const fs = require('fs'), path = require('path');
-const START = 'https://www.youtube.com/tv';
+const START = 'https://www.youtube.com/tv#/?env_isLimitedAnimation=1&env_enableWebSpeech=1&env_enableVoice=1'; // te same ustawienia co na telewizorze (yt/boot.src.js)
 const UA = 'Mozilla/5.0 (Linux; NetCast; U) AppleWebKit/537.31 (KHTML, like Gecko) Chrome/87.0.4280.88 Safari/537.31 SmartTV/10.0';
 const yt = (u) => { try { const x = new URL(u); return x.protocol === 'https:' && x.hostname === 'www.youtube.com' && /^\/tv(\/|$)/.test(x.pathname); } catch (e) { return false; } };
 const script = fs.readFileSync(path.join(__dirname, 'userScript.js'), 'utf8');
@@ -37,7 +37,7 @@ app.whenReady().then(() => {
   c.on('before-input-event', (e, k) => {
     if (k.type !== 'keyDown') return;
     if (k.key === 'F11') { win.setFullScreen(!win.isFullScreen()); e.preventDefault(); }
-    if (k.key === 'F5') { c.loadURL(START).catch(() => {}); e.preventDefault(); }
+    if (k.key === 'F5') { if (yt(c.getURL())) c.reload(); else c.loadURL(START).catch(() => {}); e.preventDefault(); }
   });
   c.on('render-process-gone', () => c.loadURL(START).catch(() => {}));
   win.on('closed', () => { win = null; });
