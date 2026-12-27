@@ -354,7 +354,7 @@
     this._fire('loadstart');
     if (showInfo && MEDIA_RE.test(this._u)) mediaStart(this);
     var formData = typeof FormData !== 'undefined' && body instanceof FormData;
-    if (RELAY_HOSTS.test(this._u) && this._async && !formData) this._sendRelay(body);
+    if (RELAY_HOSTS.test(this._u) && this._async && !formData && !(strat.native && isApi(this._u))) this._sendRelay(body);
     else this._sendNative(body);
   };
   function stripKey(u) {
@@ -368,16 +368,16 @@
     stats.relayed++;
     var transfer = null;
     relayPost({ n1r: 1, t: 'req', id: id, method: this._m, url: stripKey(this._u), h: this._h, b: body === undefined ? null : body,
-      rt: this.responseType, timeout: this.timeout || 0, wc: !!this.withCredentials }, transfer);
+      rt: this.responseType, timeout: this.timeout || 0, wc: !!this.withCredentials && !(strat.noCred && isApi(this._u)) }, transfer);
   };
   FX.prototype._sendNative = function (body) {
     var self = this, x = new NativeXHR();
     self._native = x;
-    nOpen.call(x, self._m, self._u, self._async);
+    nOpen.call(x, self._m, stripKey(self._u), self._async);
     var rt = self.responseType;
     if (self._async && rt && rt !== 'json' && rt !== 'document') { try { x.responseType = rt; } catch (e) {} }
     if (self._async && self.timeout) x.timeout = self.timeout;
-    try { x.withCredentials = !!self.withCredentials; } catch (e) {}
+    try { x.withCredentials = !!self.withCredentials && !(strat.noCred && isApi(self._u)); } catch (e) {}
     for (var i = 0; i < self._h.length; i++) { try { nSetHeader.call(x, self._h[i][0], self._h[i][1]); } catch (e) {} }
     x.onreadystatechange = function () {
       if (self._aborted) return;
@@ -1288,7 +1288,7 @@
     if (stats.aoP === 'Stelle nicht gefunden') miss.push('Musik');
     if (stats.perfP === 'Stelle nicht gefunden') miss.push('Leistung');
     if (LOUD_OFF && /nicht gefunden|fehler|limit/i.test(stats.loudP)) miss.push('Lautstaerke');
-    box.textContent = 'N1TR0 v' + (cfg.version || '?') + ' | Relay ' + stats.relay + ' | Fehler: YouTube ' + stats.apiFail + (stats.last ? ' (' + stats.last + ')' : '') +
+    box.textContent = 'N1TR0 v' + (cfg.version || '?') + ' | ' + (cfg.strategyName || '-') + ' | Relay ' + stats.relay + ' | Fehler: YouTube ' + stats.apiFail + (stats.last ? ' (' + stats.last + ')' : '') +
       ', Verlauf ' + hist.fail + ', Video ' + (mStat.fail + mStat.bad) + (mStat.lastBad ? ' (' + mStat.lastBad + ')' : '') +
       '\nAuto: ' + (stats.st ? 'Start ' + stats.stQ + 'p | ' : '') + (stats.af4 ? 'Wahl ' + stats.af4 + 'x ' + stats.afQ + 'p' : 'noch keine Wahl') +
       (stats.sw ? ' | Vorrat ersetzt ' + stats.sw + 'x ab +' + stats.swKeep / 1000 + ' s' + (stats.swBad ? ' (aufgegeben ' + stats.swBad + 'x)' : '') : '') +
@@ -1302,6 +1302,7 @@
       (stats.errors.length ? '\nJS: ' + stats.errors.join('\nJS: ') : '');
   }
   if (showInfo) boxTimer = w.setInterval(showBox, 2000);
+  else { var failN = 0, failT = w.setInterval(function () { if (stats.apiOk || ++failN > 45) return w.clearInterval(failT); if (stats.apiFail && failN > 3) { w.clearInterval(failT); boxTimer = w.setInterval(showBox, 2000); showBox(); } }, 2000); } // gdy nic nie przechodzi, pokaz powod na ekranie
   try { localStorage.removeItem('n1tro-dotfix-v1'); } catch (e) {}
   var DOT_KEY = 'n1tro-dotbg-v1', DOT_FIXED = ['.QFqCxd:before'];
   var dotSel = [];

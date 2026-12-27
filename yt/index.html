@@ -105,7 +105,7 @@
   function esc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
   function errText(status, text) {
     if (status >= 200 && status < 300) return 'OK';
-    if (!status) return 'blockiert (keine Antwort)';
+    if (!status) return 'zablokowane (brak odpowiedzi)';
     try {
       var j = JSON.parse(text), e = j.error || {};
       var reason = '';
@@ -114,71 +114,69 @@
       return (e.message || e.status || '').slice(0, 70) + (reason ? ' [' + reason + ']' : '');
     } catch (err) { return String(text || '').replace(/\s+/g, ' ').slice(0, 70); }
   }
+  // Test polaczenia przy kazdym starcie: rozne telewizory przepuszczaja rozne sposoby. Wygrywa pierwszy dzialajacy z listy.
   function probe(html) {
     var key = (/"INNERTUBE_API_KEY":"([^"]+)"/.exec(html) || [])[1] || '';
     var ver = (/"INNERTUBE_CLIENT_VERSION":"([^"]+)"/.exec(html) || [])[1] || '7.20261202.16.00';
     var visitor = (/"VISITOR_DATA":"([^"]+)"/.exec(html) || [])[1] || '';
-    var body = JSON.stringify({ context: { client: { clientName: 'TVHTML5', clientVersion: ver, hl: 'de', gl: 'DE', visitorData: visitor } }, browseId: 'FEwhat_to_watch' });
-    var api = YT + '/youtubei/v1/browse?prettyPrint=false';
+    var body = JSON.stringify({ context: { client: { clientName: 'TVHTML5', clientVersion: ver, hl: 'pl', gl: 'PL', visitorData: visitor } }, browseId: 'FEwhat_to_watch' });
+    var api = YT + '/youtubei/v1/browse?prettyPrint=false', withKey = api + (key ? '&key=' + key : '');
+    var heads = [['Content-Type', 'application/json'], ['X-Youtube-Client-Name', '7'], ['X-Youtube-Client-Version', ver]];
+    if (visitor) heads.push(['X-Goog-Visitor-Id', visitor]);
     var variants = [
-      { name: 'direkt (Info, 403 erwartet)', url: api + '&key=' + key, info: true },
-      { name: 'Relay mit Key', url: api + '&key=' + key, iframe: true, s: {} },
-      { name: 'Relay ohne Key', url: api, iframe: true, s: { stripKey: true } }
+      { name: 'A ramka', url: withKey, iframe: true, wc: true, s: {} },
+      { name: 'B ramka bez ciasteczek', url: withKey, iframe: true, s: { noCred: true } },
+      { name: 'C ramka bez klucza', url: api, iframe: true, s: { stripKey: true, noCred: true } },
+      { name: 'D wprost', url: withKey, wc: true, s: { native: true } },
+      { name: 'E wprost bez ciasteczek', url: withKey, s: { native: true, noCred: true } },
+      { name: 'F wprost bez klucza', url: api, s: { native: true, stripKey: true, noCred: true } }
     ];
-    var lines = [], idx = 0, chosen = null;
-    setStatus('Selbsttest: welche Verbindung akzeptiert YouTube?');
-    function show() { probeEl.innerHTML = lines.join('\n'); }
-    function next() {
-      if (idx >= variants.length) return done();
-      var v = variants[idx++];
-      lines.push(esc(v.name) + ': ...'); show();
-      var report = function (status, text) {
-        var ok = status >= 200 && status < 300 && String(text).indexOf('"contents"') !== -1;
-        lines[lines.length - 1] = '<span class="' + (ok ? 'ok' : 'no') + '">' + esc(v.name) + ': HTTP ' + status + ' ' + esc(errText(status, text)) + '</span>';
-        show();
-        if (ok && !chosen && v.iframe) chosen = v;
-        setTimeout(next, 50);
-      };
-      if (v.iframe) return iframeProbe(v.url, body, report);
-      try {
+    var left = variants.length, over = false;
+    setStatus('Sprawdzam połączenie z YouTube…');
+    variants.forEach(function (v) {
+      var one = false;
+      function report(status, text, good) {
+        if (one) return; one = true; left--;
+        v.ok = status >= 200 && status < 300 && good; v.res = v.ok ? 'działa' : (status ? 'HTTP ' + status + ' ' : '') + (status >= 200 && status < 300 ? 'inna odpowiedź niż oczekiwana' : errText(status, text));
+        v.done = true; decide();
+      }
+      if (v.iframe) iframeProbe(v.url, body, heads, !!v.wc, report);
+      else try {
         var x = new XMLHttpRequest();
-        x.open('POST', v.url, true);
-        x.setRequestHeader('Content-Type', 'application/json');
-        x.timeout = 10000;
-        x.onload = function () { report(x.status, x.responseText); };
-        x.onerror = x.ontimeout = function () { report(0, ''); };
+        x.open('POST', v.url, true); x.timeout = 8000; x.withCredentials = !!v.wc;
+        heads.forEach(function (q) { x.setRequestHeader(q[0], q[1]); });
+        x.onload = function () { report(x.status, x.responseText, x.responseText.indexOf('"responseContext"') !== -1); };
+        x.onerror = function () { report(0, ''); }; x.ontimeout = function () { report(0, ''); };
         x.send(body);
       } catch (e) { report(0, e.message); }
+    });
+    function decide() {
+      if (over) return;
+      for (var n = 0; n < variants.length; n++) { if (!variants[n].done) break; if (variants[n].ok) return go(variants[n]); }
+      if (!left) none();
     }
-    function done() {
-      if (chosen) {
-        strategy = chosen.s; strategyName = chosen.name;
-        setStatus('<span style="color:#8ef7c9">&#10004; Verbindung ok (Modus: ' + esc(chosen.name) + ') - YouTube startet ...</span>');
-        setTimeout(function () { start(html); }, debug ? 6000 : 1200);
-      } else {
-        setStatus('Relay-Test fehlgeschlagen. Bitte diesen Bildschirm abfotografieren.<br>OK = trotzdem starten', true);
-        document.onkeydown = function (e) { if (e.keyCode === 13) { document.onkeydown = null; start(html); } };
-      }
+    function table() { return variants.map(function (v) { return '<span class="' + (v.ok ? 'ok' : 'no') + '">' + esc(v.name) + ': ' + esc(v.res || '-') + '</span>'; }).join('\n'); }
+    function go(v) { over = true; strategy = v.s; strategyName = v.name; if (debug) probeEl.innerHTML = table(); setTimeout(function () { start(html); }, debug ? 6000 : 0); }
+    function none() {
+      over = true; probeEl.innerHTML = table();
+      setStatus('YouTube nie przyjmuje zapytań z tego telewizora. Zrób zdjęcie tego ekranu.<br>OK = spróbuj ponownie' + (back ? ', Wstecz = wróć do Kadru' : ''), true);
+      document.onkeydown = function (e) { if (e.keyCode === 13) { document.onkeydown = null; probeEl.innerHTML = ''; tries = 0; load(); } else if (back && (e.keyCode === 8 || e.keyCode === 27 || e.keyCode === 461)) location.replace(back); };
     }
-    next();
   }
-  function iframeProbe(url, body, report) {
-    var f = document.createElement('iframe');
-    var finished = false;
-    function onMsg(e) {
-      var d = e && e.data;
-      if (!d || !d.n1probe || finished) return;
-      finished = true; cleanup(); report(d.status, d.text);
-    }
-    function cleanup() { window.removeEventListener('message', onMsg, false); if (f.parentNode) f.parentNode.removeChild(f); }
+  var probeN = 0;
+  function iframeProbe(url, body, heads, wc, report) {
+    var f = document.createElement('iframe'), id = ++probeN, finished = false;
+    function end(a, b, c) { if (finished) return; finished = true; window.removeEventListener('message', onMsg, false); if (f.parentNode) f.parentNode.removeChild(f); report(a, b, c); }
+    function onMsg(e) { var d = e && e.data; if (e.source === f.contentWindow && d && d.n1probe === id) end(d.status, d.text, d.good); }
     window.addEventListener('message', onMsg, false);
-    setTimeout(function () { if (!finished) { finished = true; cleanup(); report(0, 'Zeitueberschreitung'); } }, 10000);
+    setTimeout(function () { end(0, ''); }, 9000);
     f.setAttribute('sandbox', 'allow-scripts');
     f.style.cssText = 'position:absolute;width:1px;height:1px;left:-10px;opacity:0';
-    f.srcdoc = '<meta name="referrer" content="no-referrer"><script>try{var x=new XMLHttpRequest();x.open("POST",' + JSON.stringify(url) + ',true);' +
-      'x.setRequestHeader("Content-Type","application/json");' +
-      'x.onloadend=function(){parent.postMessage({n1probe:1,status:x.status,text:String(x.responseText||"").slice(0,600)},"*")};' +
-      'x.send(' + JSON.stringify(body) + ');}catch(e){parent.postMessage({n1probe:1,status:0,text:e.message},"*")}<\/script>';
+    var lit = function (v) { return JSON.stringify(v).replace(/</g, '\\u003c'); };
+    f.srcdoc = '<meta name="referrer" content="no-referrer"><script>try{var x=new XMLHttpRequest();x.open("POST",' + lit(url) + ',true);x.withCredentials=' + wc + ';' +
+      lit(heads) + '.forEach(function(q){x.setRequestHeader(q[0],q[1])});' +
+      'x.onloadend=function(){var t=String(x.responseText||"");parent.postMessage({n1probe:' + id + ',status:x.status,good:t.indexOf(\'"responseContext"\')!==-1,text:t.slice(0,3000)},"*")};' +
+      'x.send(' + lit(body) + ');}catch(e){parent.postMessage({n1probe:' + id + ',status:0,text:e.message},"*")}<\/script>';
     document.body.appendChild(f);
   }
   function fail(reason) {
@@ -201,7 +199,7 @@
       x.timeout = 20000;
       x.onload = function () {
         var html = x.responseText || '';
-        if (x.status === 200 && html.indexOf('ytcfg') !== -1) { if (debug) probe(html); else start(html); }
+        if (x.status === 200 && html.indexOf('ytcfg') !== -1) { probe(html); }
         else fail('HTTP ' + x.status);
       };
       x.onerror = function () { fail('zablokowane albo brak internetu'); };
