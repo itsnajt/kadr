@@ -4,16 +4,17 @@ import { play, playing, playerKey, stop, hooks } from './player.js';
 
 // ---------- karty ----------
 const make = () => { const c = h('div', 'vc'); c.im = pic(); c.u = h('u'); c.em = h('em'); c.b = h('b', 'cl2'); c.sm = h('small'); c.appendChild(h('div', 'im', c.im, c.u, c.em)); c.appendChild(c.b); c.appendChild(c.sm); return c; };
-function fill(c, it) {
-  c.className = 'vc n' + (it.chan ? ' ch' : ''); setPic(c.im, it.img); c.b.textContent = it.name;
+const fillBig = (c, it) => fill(c, it, true);
+function fill(c, it, big) {
+  c.className = 'vc n' + (it.chan ? ' ch' : ''); setPic(c.im, big && it.img ? it.img.replace('/mqdefault', '/hqdefault') : it.img); c.b.textContent = it.name;
   const e = !it.chan && hist.get(it.id), p = e && e.dur ? clamp(e.pos / e.dur, 0, 1) : 0;
   c.u.style.display = p > 0.02 ? '' : 'none'; c.u.style.transform = `scaleX(${p})`;
   const lv = it.live === 'live'; c.em.style.display = lv || it.dur ? '' : 'none'; c.em.className = lv ? 'lv' : ''; c.em.textContent = lv ? 'NA ŻYWO' : hms(it.dur);
   c.sm.textContent = it.chan ? (it.subs ? many(it.subs) + ' subskrypcji' : 'Kanał') : [it.ch, it.views && many(it.views), ago(it.at)].filter(Boolean).join(' · ');
 }
 const open = (it, l) => { if (it.chan) push(Channel(it)); else play(it, l.filter((v) => v.id)); };
-const row = (title) => { const v = new Virt({ axis: 'x', title, w: 43.6, h: 34, iw: 41, ih: 23, vis: 4.2, make, fill, ok: (it) => open(it, v.items) }); return v; };
-const grid = (cols, vis, more, sm) => { const v = new Virt({ axis: 'y', cls: sm ? 'sm' : '', cols, w: sm ? 39 : 43.6, h: sm ? 34 : 36.4, iw: sm ? 36.4 : 41, ih: sm ? 20.4 : 23, vis, make, fill, ok: (it) => open(it, v.items), more }); return v; };
+const row = (title) => { const v = new Virt({ axis: 'x', cls: 'xl', title, w: 57.5, h: 44, iw: 55, ih: 31, vis: 3.2, make, fill: fillBig, ok: (it) => open(it, v.items) }); return v; };
+const grid = (vis, more, sm) => { const v = new Virt({ axis: 'y', cls: sm ? 'sm' : 'xl', cols: 3, w: sm ? 39 : 57.5, h: sm ? 34 : 46, iw: sm ? 36.4 : 55, ih: sm ? 20.4 : 31, vis, make, fill: sm ? (c, it) => fill(c, it) : fillBig, ok: (it) => open(it, v.items), more }); return v; };
 
 // ---------- nawigacja ----------
 let root = null, stack = [], railOn = false, railI = 0, cur = 0, navEls = [];
@@ -43,34 +44,49 @@ function back() {
 }
 
 // ---------- ekrany ----------
+const TABS = [['Muzyka', 10], ['Gry', 20], ['Rozrywka', 24], ['Sport', 17], ['Komedia', 23], ['Wiadomości', 25], ['Technika', 28], ['Motoryzacja', 2], ['Filmy', 1]];
 function Home() {
-  const s = new Screen(), inn = h('div', 'in'), msg = h('div', 'msg'); msg.style.cssText = 'left:14rem;top:14rem';
-  s.el.appendChild(h('h1', 'wide hd', 'Tuba')); s.el.appendChild(h('div', 'rows', inn)); s.el.appendChild(msg);
-  const defs = [['Oglądaj dalej', () => hist.all().filter((e) => e.dur && e.pos > 15 && e.pos < e.dur * 0.95), 1], ['Nowe od obserwowanych', () => fresh(subs.all())]]
-    .concat(pins.all().map((p) => [p.id, () => search(p.id).then((r) => r.l.filter((x) => x.id))]))
-    .concat([['Popularne', () => popular()], ['Muzyka', () => popular(10)], ['Gry', () => popular(20)], ['Filmy i zwiastuny', () => popular(1)]]);
+  const s = new Screen(), inn = h('div', 'in'), msg = h('div', 'msg'), rbox = h('div', 'rows', inn), gbox = h('div', 'clip'), cbox = h('div', 'cats'), STEP = 48;
+  msg.style.cssText = 'left:14rem;top:17rem'; gbox.style.cssText = 'left:12.6rem;top:12.6rem;right:0;bottom:0;padding:1.4rem;display:none';
+  const g = grid(2.05); gbox.appendChild(g.el);
+  const src = pins.all().map((p) => [p.id, () => search(p.id).then((r) => r.l.filter((x) => x.id))]).concat(TABS.map((t) => [t[0], () => popular(t[1])]));
+  let tab = 0, tm = 0, used = false, err = '';
+  const pick = (i) => { clearTimeout(tm); if (i !== tab) { tab = i; chips.mark(i); draw(); } };
+  const chips = new Btns(['Start'].concat(src.map((x) => x[0])).map((t, i) => ({ t, i, s: !i, fn: () => pick(i) })), 'chips', 156); cbox.appendChild(chips.el);
+  chips.onsel = (b) => { clearTimeout(tm); tm = setTimeout(() => { if (top() === s && s.cur === chips) pick(b.i); }, 450); }; // kategoria wczytuje sie, gdy pilot sie zatrzyma
+  [rbox, gbox, cbox, msg].forEach((x) => s.el.appendChild(x));
+  const defs = [['Oglądaj dalej', () => hist.all().filter((e) => e.dur && e.pos > 15 && e.pos < e.dur * 0.95)], ['Nowe od obserwowanych', () => fresh(subs.all())]].concat(src.slice(0, pins.all().length)).concat([['Popularne', () => popular()], ['Muzyka', () => popular(10)], ['Gry', () => popular(20)]]);
   const rows = defs.map((d) => { const v = row(d[0]); v.box.className = 'row'; v.live = false; v.box.style.display = 'none'; inn.appendChild(v.box); return v; });
-  let used = false, left = defs.length, err = '';
-  const layout = () => { const a = s.z.indexOf(s.cur); s.z.forEach((r, k) => { r.box.style.transform = T(0, k * 42); r.box.className = 'row' + (k === a ? ' act' : k < a ? ' up' : ''); r.show(k >= a - 1 && k <= a + 2); }); inn.style.transform = T(0, -a * 42); };
+  let left = defs.length;
+  const live = () => top() === s && !railOn && !layers.length && !playing();
+  const layout = () => { if (tab) return; const a = Math.max(0, s.a - 1); s.z.slice(1).forEach((r, k) => { r.box.style.transform = T(0, k * STEP); r.box.className = 'row' + (s.a && k === a ? ' act' : k < a ? ' up' : ''); r.show(k >= a - 1 && k <= a + 2); }); inn.style.transform = T(0, -a * STEP); };
   s.onzone = layout; const base = s.key.bind(s); s.key = (k) => { used = true; return base(k); };
-  const sync = () => { const c = s.cur, z = rows.filter((r) => !r.empty), i = z.indexOf(c); rows.forEach((r) => { if (r.empty) r.show(false); }); s.zones(z, i < 0 || !used ? 0 : i); if (z.length) { layout(); s.focus(!railOn && top() === s && !layers.length && !playing()); } msg.textContent = z.length ? '' : left ? 'Wczytuję…' : err || 'Pusto. Wyszukaj coś albo zacznij obserwować kanały.'; };
-  s.zones([]);
-  s.enter = () => {
-    left = defs.length;
-    defs.forEach((d, i) => { Promise.resolve().then(d[1]).then((l) => { rows[i].set(l); rows[i].refresh(); }, (e) => { if (!e.code || !/notFound|chart/i.test(e.code)) err = e.message; }).then(() => { left--; if (top() === s) sync(); }); });
-    sync();
+  const sync = () => {
+    const c = s.cur, z = rows.filter((r) => !r.empty), i = z.indexOf(c); rows.forEach((r) => { if (r.empty) r.show(false); });
+    if (c) c.focus(false); s.zones([chips].concat(z), used ? i + 1 : z.length ? 1 : 0); layout(); s.focus(live());
+    msg.textContent = z.length ? '' : left ? 'Wczytuję…' : err || 'Pusto. Wyszukaj coś albo zacznij obserwować kanały.';
   };
+  const load = () => { left = defs.length; defs.forEach((d, i) => { Promise.resolve().then(d[1]).then((l) => { rows[i].set(l); rows[i].refresh(); }, (e) => { if (!e.code || !/notFound|chart/i.test(e.code)) err = e.message; }).then(() => { left--; if (!tab && top() === s) sync(); }); }); sync(); };
+  function draw() {
+    const my = tab; rbox.style.display = my ? 'none' : ''; gbox.style.display = my ? '' : 'none';
+    if (!my) return sync();
+    g.set([], 0); msg.textContent = 'Wczytuję…'; s.zones([chips, g], 0);
+    Promise.resolve().then(src[my - 1][1]).then((l) => { if (my !== tab) return; g.set(l, 0); g.refresh(); msg.textContent = l.length ? '' : 'Tu nic teraz nie ma.'; }, (e) => { if (my === tab) msg.textContent = /notFound|chart/i.test(e.code || '') ? 'YouTube nie podaje teraz listy popularnych filmów z tej kategorii.' : e.message; });
+  }
+  s.zones([chips]);
+  s.enter = () => { if (tab) g.refresh(); else load(); };
+  s.leave = () => clearTimeout(tm);
   return s;
 }
 function Mine(title, src, empty) {
-  const s = new Screen('pg'), g = grid(4, 2.55), m = h('div', 'msg'), box = h('div', 'clip'); m.style.top = '13rem';
+  const s = new Screen('pg'), g = grid(2.05), m = h('div', 'msg'), box = h('div', 'clip'); m.style.top = '13rem';
   box.style.cssText = 'left:-1.4rem;top:12rem;right:0;bottom:0;padding:1.4rem'; box.appendChild(g.el);
   s.el.appendChild(h('h1', 'wide', title)); s.el.appendChild(m); s.el.appendChild(box);
   s.enter = () => { const l = src.all(); g.set(l); g.refresh(); m.textContent = l.length ? '' : empty; s.zones([g]); };
   return s;
 }
 function Subs() {
-  const s = new Screen('pg'), g = grid(4, 2.3), m = h('div', 'msg'), box = h('div', 'clip'), top2 = h('div', 'top'); m.style.top = '20rem';
+  const s = new Screen('pg'), g = grid(1.9), m = h('div', 'msg'), box = h('div', 'clip'), top2 = h('div', 'top'); m.style.top = '20rem';
   let tab = 0; box.style.cssText = 'left:-1.4rem;top:19rem;right:0;bottom:0;padding:1.4rem'; box.appendChild(g.el);
   const draw = () => {
     const mine = tab; m.textContent = ''; g.set([]);
@@ -86,7 +102,7 @@ const follow = (c, cb) => { const on = subs.flip({ cid: c.cid, name: c.name, img
 function Channel(c) {
   const s = new Screen('pg'), m = h('div', 'msg'), box = h('div', 'clip'), top2 = h('div', 'top'), t = h('h1', 'wide cut', c.name); let next = null, busy = false, l = [];
   const more = () => { if (busy || !next && l.length) return; busy = true; uploads(c.cid, next).then((r) => videos(r.l.map((v) => v.id), 1).then((v) => { next = r.next || null; l = l.concat(good(v)); if (!r.next) next = null; busy = false; g.set(l); m.textContent = l.length ? '' : 'Ten kanał nie ma filmów.'; }), (e) => { busy = false; m.textContent = l.length ? '' : e.message; }); };
-  const g = grid(4, 2.3, () => { if (next) more(); }); m.style.top = '20rem'; m.textContent = 'Wczytuję…';
+  const g = grid(1.9, () => { if (next) more(); }); m.style.top = '20rem'; m.textContent = 'Wczytuję…';
   box.style.cssText = 'left:-1.4rem;top:19rem;right:0;bottom:0;padding:1.4rem'; box.appendChild(g.el);
   const b = new Btns([], 'chips'), draw = () => b.set([{ t: subs.has(c) ? 'Obserwujesz' : 'Obserwuj', ic: subs.has(c) ? 'check' : 'plus', fn: () => { toast(follow(c) ? 'Obserwujesz ten kanał' : 'Już nie obserwujesz'); draw(); } }, { t: 'Odtwórz od najnowszego', ic: 'play', fn: () => { if (l.length) play(l[0], l); } }]);
   draw(); top2.appendChild(b.el); [t, top2, m, box].forEach((x) => s.el.appendChild(x)); s.zones([b, g], 0); more();
@@ -99,7 +115,7 @@ function Search() {
   const s = new Screen('pg'), sp = h('span'), sq = h('div', 'sq', sp, h('i')), m = h('div', 'msg'), box = h('div', 'clip'), rec = h('div'); let next = null, q = '', busy = false;
   const kb = new Keys({ value: lastQ, change: (v) => { sp.textContent = v; }, done: (v) => run(v) }); sp.textContent = lastQ;
   const kbox = h('div', '', kb.el); kbox.style.cssText = 'position:absolute;left:0;top:22rem';
-  const g = grid(3, 2.75, () => { if (next && !busy) { busy = true; search(q, next).then((r) => { busy = false; next = null; g.set(g.items.concat(r.l)); }, () => { busy = false; }); } }, true);
+  const g = grid(2.75, () => { if (next && !busy) { busy = true; search(q, next).then((r) => { busy = false; next = null; g.set(g.items.concat(r.l)); }, () => { busy = false; }); } }, true);
   box.style.cssText = 'left:53.6rem;top:10.6rem;right:0;bottom:0;padding:1.4rem 1.4rem'; box.appendChild(g.el); m.style.cssText = 'left:55rem;top:13rem;width:100rem';
   const chips = new Btns([], 'chips', 122); rec.style.cssText = 'position:absolute;left:55rem;top:4rem;right:0'; rec.appendChild(chips.el);
   const recent = () => db.get('q', []);
