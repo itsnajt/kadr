@@ -12,6 +12,7 @@ const PATHS = {
   list: 'M6 3h12v18l-6-5-6 5z', set: 'M3 7h10M19 7h2M3 17h2M11 17h10M13 4v6M19 4v6M5 14v6M11 14v6M13 4h6M13 10h6M5 14h6M5 20h6',
   play: 'M7 4l13 8-13 8z', pause: 'M8 5v14M16 5v14', next: 'M5 5l10 7-10 7zM19 5v14', src: 'M4 6h16M4 12h16M4 18h10', sub: 'M3 5h18v14H3zM7 14h4M14 14h3',
   audio: 'M4 9v6h4l6 5V4L8 9zM18 8v8', fit: 'M3 9V4h6M15 4h6v5M21 15v5h-6M9 20H3v-5', check: 'M4 12l5 6L20 6', plus: 'M12 4v16M4 12h16', del: 'M8 5h13v14H8l-6-7zM12 9l5 6M17 9l-5 6', back: 'M20 12H5M11 5l-7 7 7 7', restart: 'M5 5v14M20 5L9 12l11 7z',
+  pc: 'M3 4h18v12H3zM12 16v4M7 20h10',
   user: 'M12 12a4.500 4.500 0 1 0 0-9 4.500 4.500 0 0 0 0 9zM4 21c0-5 3.500-7 8-7s8 2 8 7',
 };
 export function ic(n) {
@@ -50,7 +51,8 @@ export const KITSU = 'https://anime-kitsu.strem.fun';
 export const SUBS = 'https://opensubtitles-v3.strem.io';
 const DEF = { addons: [], server: '', tmdb: '', res: '1080', cam: true, auto: false, autoNext: true, sub: 'pol', size: 1, ac: '#eee600', lite: false };
 export const cfg = Object.assign({}, DEF, db.get('cfg', {}));
-export const saveCfg = () => { db.set('cfg', cfg); if (prof) prof.keep(); };
+const PCRE = /^http:\/\/\d+\.\d+\.\d+\.\d+:8080\/s$/;
+export const saveCfg = () => { db.set('cfg', cfg); if (PCRE.test(cfg.server)) db.set('pc', cfg.server); if (prof) prof.keep(); };
 
 // konfiguracja przekazana w linku (#c=...), importowana raz na dany link
 const b64 = (s) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -63,9 +65,11 @@ export function cfgHash() {
 export const shareLink = () => location.href.split('#')[0] + cfgHash();
 // Strona https nie moze czytac z komputera po http, ale moze na niego przejsc.
 export const pcBase = () => { const m = /^(http:\/\/[^/]+)\/s$/.exec(cfg.server); return location.protocol === 'https:' && m ? m[1] : ''; };
-export function hop(it) {
+// ostatni podany komputer; zostaje, nawet gdy w ustawieniach jest juz co innego
+export const lastPC = () => (PCRE.test(cfg.server) ? cfg.server : db.get('pc', ''));
+export function hop(it, ask) { // ask: po przejsciu zapytaj, kto oglada
   const o = it && { id: it.id, type: it.type, name: it.name, poster: it.poster, bg: it.bg, logo: it.logo, desc: it.desc, rel: it.rel, rt: it.rt, gen: it.gen, rate: it.rate, pl: it.pl };
-  location.href = pcBase() + '/index.html' + cfgHash() + '&p=' + b64(JSON.stringify({ l: prof.list, a: prof.act })) + (o ? '&o=' + b64(JSON.stringify(o)) : '');
+  location.href = pcBase() + '/index.html' + cfgHash() + '&p=' + b64(JSON.stringify({ l: prof.list, a: prof.act })) + (ask ? '&w=1' : '') + (o ? '&o=' + b64(JSON.stringify(o)) : '');
 }
 export function openedItem() {
   const m = /&o=([\w-]+)/.exec(location.hash);
@@ -360,7 +364,7 @@ export function importProfiles() { // z adresu, przy przejsciu z GitHub Pages na
   try {
     const o = JSON.parse(unb64(m[1])); P.merge({ prof: o.l }); if (P.list.some((p) => p.id === o.a)) P.use(o.a);
     try { history.replaceState(history.state, '', location.href.replace(m[0], '')); } catch (e) { /* ok */ }
-    return true;
+    return !/&w=1/.test(location.hash);
   } catch (e) { return false; }
 }
 

@@ -454,7 +454,7 @@ function askPC(then) { // najpierw szukamy sami, adres wpisuje sie tylko w ostat
 }
 function typePC(then) {
   ask('Adres komputera', 'Adres IP z okna Kadr.bat, np. 192.168.1.10. Zostaw puste, żeby wyłączyć.', cfg.server.replace(/^http:\/\/([\d.]+):8080\/s$/, '$1') || '192.168.', (u) => {
-    cfg.server = u === '192.168.' ? '' : C.cleanServer(u); C.saveCfg(); if (then) then();
+    cfg.server = u === '192.168.' ? '' : C.cleanServer(u); C.saveCfg(); if (!cfg.server) db.set('pc', ''); if (then) then();
     if (cfg.server && !C.pcBase()) C.getJSON(cfg.server + '/settings', 5000, true).then(() => toast('Komputer odpowiada'), () => toast('Zapisano, ale komputer nie odpowiada'));
   });
 }
@@ -635,24 +635,65 @@ const need = () => cfg.addons.some((u) => !db.get('man', {})[u]);
 const many = () => C.P.list.length > 1;
 const go = () => {
   const it = C.openedItem();
-  if (many() && !it && !viaHop && !C.pcBase()) { picker(true); return; }
+  if (many() && !it && !viaHop) { picker(true); return; }
   openNav(0);
   if (it) push(Detail(it));
   else autoPC();
 };
+// Ekran startowy: pokazuje sie od razu, gdy kiedykolwiek podano komputer.
+// go() = dalej bez komputera
+function startPC(go) {
+  $('splash').style.display = 'none';
+  const s = new Screen(), t = h('h2', 'wide'), d = h('p'), i = h('i'), bar = h('div', 'bar', i), im = pic(), btns = new Btns([], 'sm', 190);
+  const link = h('div', 'lk', $('splash').firstChild.cloneNode(true), h('span', 'a', ic('tv')), h('u'), h('u'), h('u'), h('span', 'b', ic('pc')));
+  const el = h('div', 'st', im, link, t, d, bar, btns.el);
+  let ip = ipOf(C.lastPC()), dead = false, tok = 0, timer, looked = false, stop = null, moved = false;
+  const halt = () => { tok++; clearTimeout(timer); if (stop) stop(); stop = null; };
+  const show = (c, title, text) => { el.className = 'st ' + c; t.textContent = title; d.textContent = text; };
+  const hop = () => { if (dead) return; halt(); found(ip); show('go', 'Łączę z komputerem', ip); C.hop(null, true); };
+  const skip = () => { if (dead) return; dead = true; halt(); L.close(); go(); };
+  const same = (my) => my === tok && !dead;
+  const ready = (auto) => {
+    halt();
+    if (auto && !moved) { show('ok run', 'Komputer gotowy', ip); timer = setTimeout(hop, 2000); } else show('ok', 'Komputer gotowy', 'Naciśnij „Połącz”.');
+  };
+  const off = () => show('off', 'Komputer nie odpowiada', `Włącz na nim Kadr.bat, a połączę się sam. Adres: ${ip}`);
+  const check = (auto) => {
+    const my = ++tok;
+    probe(ip).then((r) => (r < 0 ? probe('198.51.100.1', 500).then((x) => (x < 0 ? 2 : 0)) : r)).then((r) => {
+      if (!same(my)) return;
+      if (r === 1) { ready(auto); return; }
+      if (r === 2) { show('ok', 'Połączyć z komputerem?', `Włącz na nim Kadr.bat i naciśnij „Połącz”. Adres: ${ip}`); return; } // przegladarka nie daje sprawdzic
+      off(); timer = setTimeout(() => check(auto), 3000);
+      if (looked) return;
+      looked = true; // raz rozgladamy sie, czy router nie dal komputerowi innego adresu
+      stop = scan({ last: ip, done: (n) => { stop = null; if (!dead && n && n !== ip) { halt(); ip = n; show('ok', 'Komputer ma nowy adres', `${n}. Naciśnij „Połącz”.`); } } });
+    });
+  };
+  const begin = (auto) => { halt(); show('', 'Szukam komputera', ip); check(auto); };
+  btns.set([{ t: 'Połącz', ic: 'play', fn: hop }, { t: 'Bez komputera', fn: skip }, { t: 'Zmień adres', fn: () => { halt(); typePC(() => { const n = ipOf(cfg.server); if (n) { ip = n; looked = moved = false; begin(true); } else skip(); }); const A = layers[layers.length - 1], c = A.onclose; A.onclose = () => { if (c) c(); setTimeout(() => { if (!dead && layers[layers.length - 1] === L && el.className === 'st paused') begin(false); }); }; el.className = 'st paused'; } }]);
+  s.zones([btns]);
+  const L = layer(el, s, () => { skip(); return true; });
+  const key = L.key; L.key = (k) => { // ruszenie pilotem zatrzymuje samoczynne laczenie
+    if (k !== 'ok') { moved = true; if (/run/.test(el.className)) { halt(); ready(false); } }
+    return key(k);
+  };
+  const last = prog.list()[0], bg = last && last.it.bg;
+  if (bg) { im.onload = () => { im.style.opacity = 0.2; }; im.src = bg; }
+  // powrot przyciskiem Wstecz nie moze od razu przerzucac z powrotem
+  const nav = performance.navigation;
+  addEventListener('pageshow', (e) => { if (e.persisted && !dead) begin(false); });
+  begin(!(nav && nav.type === 2));
+}
 function autoPC() {
-  if (location.protocol !== 'https:') return;
-  const last = ipOf(cfg.server), idle = () => !layers.length && !playing() && !stack.length;
-  const offer = (t) => dialog(t, 'Torrenty działają tylko przez komputer z włączonym Kadr.bat.', [{ t: 'Połącz', ic: 'play', fn: () => C.hop() }, { t: 'Bez komputera', fn: () => { if (many()) picker(true); } }]);
+  if (location.protocol !== 'https:' || C.lastPC() || !TV || cfg.server) return;
   // bez zapisanego komputera szukamy sami tylko na telewizorze, nie u przypadkowego goscia strony
-  if (!last) { if (C.pcBase()) offer('Połączyć z komputerem?'); else if (TV && !cfg.server) setTimeout(() => scan({ done: (ip) => { if (ip) { found(ip); if (idle()) offer('Znaleziono komputer'); else toast('Znaleziono komputer. Połączysz się w Ustawieniach.'); } } }), 2500); return; }
-  probe(last).then((r) => (r < 0 ? probe('198.51.100.1', 500).then((x) => (x < 0 ? 1 : 0)) : r)).then((r) => {
-    if (r) { if (idle()) offer('Połączyć z komputerem?'); return; } // dziala albo nie da sie sprawdzic
-    scan({ last, done: (ip) => {
-      if (ip) { found(ip); if (idle()) offer(ip === last ? 'Połączyć z komputerem?' : 'Komputer ma nowy adres'); } else if (ip === '') toast('Komputer jest wyłączony, torrenty nie zadziałają');
-    } });
-  });
-};
+  setTimeout(() => scan({ done: (ip) => {
+    if (!ip) return; found(ip);
+    if (!layers.length && !playing() && !stack.length) dialog('Znaleziono komputer', 'Torrenty działają tylko przez komputer z włączonym Kadr.bat.', [{ t: 'Połącz', ic: 'play', fn: () => C.hop() }, { t: 'Bez komputera' }]);
+    else toast('Znaleziono komputer. Połączysz się w Ustawieniach.');
+  } }), 2500);
+}
 const again = () => { if (root === kept[0] && !stack.length && !playing() && !layers.length) root.enter(); };
 const boot = () => {
 if (db.get('file') == null) C.importFile().then(() => (need() ? C.refreshManifests() : 0)).then(go, go);
@@ -661,7 +702,7 @@ else {
   C.importFile().then((ch) => { if (ch) C.refreshManifests().then(again); else setTimeout(() => C.refreshManifests(), 8000); });
 }
 };
-if (C.viaPC()) Promise.race([pull(), new Promise((ok) => setTimeout(ok, 3000))]).then(boot, boot); else boot();
+if (C.viaPC()) Promise.race([pull(), new Promise((ok) => setTimeout(ok, 3000))]).then(boot, boot); else if (location.protocol === 'https:' && C.lastPC()) startPC(boot); else boot();
 // strona podana przez program na komputerze, ale bez zapisanego (albo ze starym) adresem
 if (C.viaPC()) listen(-1);
 else if (location.protocol === 'http:') C.getText('/r/qr.svg', 4000).then((t) => { if (t.indexOf('<svg') !== 0) return; cfg.server = location.origin + '/s'; C.saveCfg(); listen(-1); if (root && root.enter && !stack.length && !layers.length) root.enter(); }, () => {});

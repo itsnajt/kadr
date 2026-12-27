@@ -166,3 +166,27 @@ svg{display:block;width:1em;height:1em;fill:none;stroke:currentColor;stroke-widt
 .who .hl.wh.f a.f{background:#23232e;color:#fff;box-shadow:inset 0 0 0 .45rem var(--ac)}
 .av{display:block;width:17rem;height:17rem;line-height:17rem;margin:0 auto 1.8rem;border-radius:50%;color:#0b0b10;font-size:8rem;font-weight:800;font-stretch:118%;text-align:center}
 .who .hl.sm{position:absolute;left:0;width:100%;bottom:12rem}
+
+/* ekran startowy */
+.st{position:absolute;left:0;top:0;width:100%;height:100%;background:#0b0b10;text-align:center;padding-top:9rem;overflow:hidden}
+.st>img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;transition:opacity .6s}
+.st h2,.st p,.st .lk,.st .bar{position:relative}
+.lk{width:58rem;height:42rem;margin:0 auto 2.6rem;font-size:7.4rem;display:flex;align-items:center;justify-content:center}
+.lk>svg{position:absolute;left:50%;top:50%;width:56rem;height:56rem;margin:-28rem;color:var(--ac);transition:transform .5s cubic-bezier(.2,.9,.3,1)}
+.lk>svg path{stroke-width:1.1}
+.st.ok .lk>svg,.st.go .lk>svg{transform:scale(.9)}.st.off .lk>svg{opacity:.4}
+.lk span{position:relative;height:7.4rem;color:#f4f4f2;transition:opacity .3s}
+.lk span svg{display:block;width:7.4rem;height:7.4rem}
+.lk .a{margin-right:2.2rem}.lk .b{margin-left:2.2rem;opacity:.45}
+.lk u{width:1.4rem;height:1.4rem;margin:0 .8rem;border-radius:50%;background:var(--ac);opacity:.2;animation:lk 1.2s infinite}
+.lk u:nth-of-type(2){animation-delay:.2s}.lk u:nth-of-type(3){animation-delay:.4s}
+@keyframes lk{0%,70%,100%{opacity:.2}35%{opacity:1}}
+.st.ok .lk .b,.st.go .lk .b{opacity:1}.st.ok .lk u{animation:none;opacity:1}
+.st.off .lk u{animation-duration:2.4s}
+.st h2{font-size:6rem;line-height:1.15}
+.st p{font-size:2.8rem;color:#b9b9c2;margin-top:1.8rem}
+.st .bar{width:46rem;height:.6rem;margin:4.4rem auto 0;opacity:0}
+.st .bar i{transform:scaleX(0)}
+.st.run .bar{opacity:1}.st.run .bar i{animation:rn 2s linear forwards}
+@keyframes rn{to{transform:none}}
+.st .hl.sm{position:absolute;left:0;width:100%;bottom:14rem}
