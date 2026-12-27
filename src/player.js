@@ -131,6 +131,8 @@ function why() {
   x.asking = true;
   Promise.all(l.map((q) => C.getJSON(`${cfg.server.replace(/\/+$/, '')}/${q.toLowerCase()}/stats.json`, 6000, true))).then((a) => {
     x.asking = false;
+    if (a.some((q) => q && q.vpn === false)) { x.vpnOff = true; clearTimeout(x.dead); say('VPN na komputerze jest rozłączony.\nPołącz go, a film ruszy sam.'); return; }
+    if (x.vpnOff) { x.vpnOff = false; x.ws = 0; load(x.o.src, now()); return; }
     const w = a.map((q) => q || {}).sort((p, q) => (p.downloadSpeed || 0) - (q.downloadSpeed || 0))[0], n = w.peers || 0, v = w.downloadSpeed || 0, all = Math.max(n, w.unique || 0);
     // dane plyna, a obrazu nie ma: konwersja sie zaciela, wiec zaczynamy ja od nowa w tym samym miejscu
     if (X === x && x.trans && !mixed() && t > 45 && v > 2e5 && (x.again || 0) < 4) { x.again = (x.again || 0) + 1; x.ws = 0; load(x.o.src, now()); return; }

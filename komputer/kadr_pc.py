@@ -5,7 +5,7 @@ import array, base64, bisect, collections, glob, hashlib, http.client, json, mat
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = (2026, 12, 27, 6)  # wieksza liczba = program zaktualizuje sie sam
+VERSION = (2026, 12, 27, 7)  # wieksza liczba = program zaktualizuje sie sam
 SITE = os.environ.get("KADR_SITE", "https://itsnajt.github.io/kadr/")
 PORT = int(os.environ.get("KADR_PORT", 8080))
 STREMIO = ("127.0.0.1", int(os.environ.get("STREMIO_PORT", 11470)))
@@ -364,41 +364,249 @@ def server_files():
     return out
 
 
-def block_upload(on, quiet=False):
-    """Wlacza albo cofa blokade. Zwraca True, gdy cos sie zmienilo i Stremio trzeba uruchomic od nowa."""
-    files, changed, say = server_files(), False, (lambda m: None) if quiet else print
+# ---------- filmy tylko przez VPN ----------
+# Ten kod dziala w srodku Stremio (server.js go wczytuje). Kazde polaczenie na zewnatrz przywiazuje do adresu
+# karty VPN. Gdy karty nie ma, polaczenie nie powstaje, wiec zwykly adres IP nie moze wyjsc.
+VPN_LINE = b'require("./kadr-vpn.js");\n'
+VPN_JS = r"""'use strict';
+// Kadr: torrenty tylko przez VPN. Plik tworzy kadr_pc.py, nazwa karty jest w kadr-vpn.json
+var net = require('net'), dgram = require('dgram'), os = require('os'), fs = require('fs'), path = require('path'), http = require('http'), https = require('https');
+var CONF = path.join(__dirname, 'kadr-vpn.json'), ip = null, pub = '', at = 0, asked = 0, open = new Set();
+function look() {
+  var found = null;
+  try {
+    var c = JSON.parse(fs.readFileSync(CONF, 'utf8')), l = c.testIp !== undefined ? [{ address: c.testIp, family: 'IPv4' }] : os.networkInterfaces()[c.name] || [];
+    l.forEach(function (a) { if (!found && a.address && !a.internal && (a.family === 'IPv4' || a.family === 4) && !/^169\.254\./.test(a.address)) found = a.address; });
+  } catch (e) { found = null; }
+  if (found !== ip) { // VPN zniknal albo zmienil adres: zrywamy wszystko, co bylo otwarte
+    ip = found; pub = ''; asked = 0;
+    open.forEach(function (s) { try { s.destroy(new Error('Kadr: brak VPN')); } catch (e) {} }); open.clear();
+  }
+  at = Date.now();
+  return ip;
+}
+function vpn() { return Date.now() - at > 1000 ? look() : ip; }
+var LOCAL = process.env.KADR_VPN_TEST ? /^(localhost)$/ : /^(localhost$|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.0\.0\.0$|::1$|::ffff:127\.|fe80:|f[cd][0-9a-f]{2}:)/i;
+var connect = net.Socket.prototype.connect;
+net.Socket.prototype.connect = function () {
+  var a = Array.isArray(arguments[0]) ? arguments[0] : arguments, o = a[0], cb = null, i, self = this;
+  for (i = 0; i < a.length; i++) if (typeof a[i] === 'function') cb = a[i];
+  if (typeof o !== 'object' || !o) {
+    if (typeof o === 'string' && isNaN(o)) return connect.apply(this, arguments);
+    o = { port: o, host: typeof a[1] === 'string' ? a[1] : 'localhost' };
+  }
+  if (o.path || LOCAL.test(String(o.host || 'localhost'))) return connect.apply(this, arguments);
+  var me = vpn();
+  if (!me || net.isIPv6(String(o.host))) {
+    process.nextTick(function () { self.destroy(new Error('Kadr: brak VPN')); });
+    return this;
+  }
+  open.add(this); this.once('close', function () { open.delete(self); });
+  o = Object.assign({}, o, { localAddress: me, family: 4, autoSelectFamily: false });
+  return cb ? connect.call(this, o, cb) : connect.call(this, o);
+};
+var bind = dgram.Socket.prototype.bind, send = dgram.Socket.prototype.send;
+dgram.Socket.prototype.bind = function (port, addr) {
+  var cb = null, o = {}, i;
+  for (i = 0; i < arguments.length; i++) if (typeof arguments[i] === 'function') cb = arguments[i];
+  if (port && typeof port === 'object') { o.port = port.port || 0; o.exclusive = port.exclusive; } else o.port = typeof port === 'function' ? 0 : port || 0;
+  this._kadr = this.type === 'udp6' ? '' : vpn() || '';
+  o.address = this._kadr || (this.type === 'udp6' ? '::1' : '127.0.0.1');
+  return cb ? bind.call(this, o, cb) : bind.call(this, o);
+};
+dgram.Socket.prototype.send = function () {
+  if (this._kadr === undefined) this.bind();
+  if (this._kadr && this._kadr === vpn()) return send.apply(this, arguments);
+  var cb = arguments[arguments.length - 1]; // bez VPN nic nie wychodzi
+  if (typeof cb === 'function') process.nextTick(cb, new Error('Kadr: brak VPN'));
+};
+// program Kadr sprawdza po tym naglowku, czy to Stremio naprawde pilnuje VPN
+var emit = http.Server.prototype.emit;
+http.Server.prototype.emit = function (n, q, s) {
+  if (n === 'request' && s && s.setHeader) try { s.setHeader('X-Kadr-Vpn', (vpn() || 'brak') + ' ' + pub); } catch (e) {}
+  return emit.apply(this, arguments);
+};
+// jaki adres widza inni
+function who() {
+  if (!vpn() || (pub ? Date.now() - asked < 600000 : Date.now() - asked < 10000)) return;
+  asked = Date.now(); var was = ip;
+  https.get({ host: '1.1.1.1', path: '/cdn-cgi/trace', timeout: 8000, agent: false }, function (r) {
+    var b = ''; r.on('data', function (d) { b += d; }); r.on('end', function () { var m = /^ip=([0-9a-fA-F.:]+)/m.exec(b); if (m && ip === was) pub = m[1]; });
+  }).on('error', function () {}).on('timeout', function () { this.destroy(); });
+}
+setInterval(vpn, 1000).unref(); setInterval(who, 3000).unref(); look(); who();
+"""
+
+
+def patch_server(quiet=False):
+    """Uklada server.js od oryginalu wedlug ustawien (noup, vpn). Zwraca (zmienione, wszystko sie udalo)."""
+    c, files, changed, good = conf(), server_files(), False, True
+    say = (lambda m: None) if quiet else print
     if not files:
         say("Nie znalazlem pliku server.js. Czy Stremio jest zainstalowane?")
+        return False, False
     for f in files:
         p, old = Path(f), Path(f + ".kadr-oryginal")
         try:
-            b = p.read_bytes()
-            if on:
-                if UP_NEW in b:
-                    say(f"Juz zablokowane: {f}")
-                    continue
-                new, n = UP_RE.subn(lambda m: m[1] + UP_NEW, b)
+            now = p.read_bytes()
+            ours = UP_NEW in now or now.startswith(VPN_LINE)
+            if ours and not old.is_file():
+                say(f"Brakuje kopii oryginalu, nic nie zmieniam: {f}")
+                good = False
+                continue
+            base = old.read_bytes() if ours else now
+            new = base
+            if c.get("noup"):
+                new, n = UP_RE.subn(lambda m: m[1] + UP_NEW, new)
                 if n != 1:
-                    say(f"Ta wersja Stremio jest inna, nic nie zmieniam: {f}")
-                    continue
-                old.write_bytes(b)
+                    say(f"Ta wersja Stremio jest inna, nie umiem w niej zablokowac wysylania: {f}")
+                    good = False
+                    new = base
+            if c.get("vpn"):
+                put(p.with_name("kadr-vpn.js"), VPN_JS.encode())
+                put(p.with_name("kadr-vpn.json"), json.dumps({"name": c["vpn"]}).encode())
+                new = VPN_LINE + new
+            if new != now:
+                if new != base:
+                    put(old, base)
                 put(p, new)
-                say(f"Zablokowane: {f}")
-            else:
-                if UP_NEW not in b or not old.is_file():
-                    continue
-                put(p, old.read_bytes())
+                changed = True
+                say(f"Zmieniono: {f}")
+            if new == base and ours:
                 old.unlink()
-                say(f"Przywrocono oryginal: {f}")
-            changed = True
         except OSError as e:
             say(f"Brak dostepu do {f}: {e}")
-    return changed
+            good = False
+    return changed, good
 
 
 def upload_state():
     s = [UP_NEW in Path(f).read_bytes() for f in server_files()]
     return "TAK" if s and all(s) else "CZESCIOWO" if any(s) else "NIE"
+
+
+NOT_VPN = re.compile(r"wi-?fi|ethernet|loopback|vethernet|virtualbox|vmware|bluetooth|tailscale|zerotier|radmin|hamachi|po[lł][aą]czenie|\bwsl\b|docker", re.I)
+
+
+def adapters(every=False):
+    """Polaczone karty sieciowe, ktore wygladaja na VPN (every: wszystkie): [(nazwa, ip)]."""
+    if os.name != "nt":
+        return [tuple(x.split("=")) for x in os.environ.get("KADR_TEST_VPN", "").split(",") if x]
+    ps = ("[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-NetIPAddress -AddressFamily IPv4 -AddressState Preferred | "
+          "ForEach-Object { $_.InterfaceAlias + '|' + $_.IPAddress }")
+    try:
+        t = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, timeout=30).stdout.decode("utf-8", "replace")
+    except (OSError, subprocess.SubprocessError):
+        return []
+    l = [tuple(x.strip().rsplit("|", 1)) for x in t.splitlines() if "|" in x]
+    return [x for x in l if (every or not NOT_VPN.search(x[0])) and not x[1].startswith(("127.", "169.254."))]
+
+
+def my_ip():
+    try:
+        with urllib.request.urlopen("https://1.1.1.1/cdn-cgi/trace", timeout=8) as r:
+            return re.search(r"^ip=(\S+)", r.read().decode(), re.M)[1]
+    except (OSError, TypeError):
+        return ""
+
+
+VPN_SEEN = [0.0, None]
+
+
+def vpn_info():
+    """Co mowi o VPN to Stremio, ktore teraz dziala: None = nie pilnuje, inaczej (adres karty albo "", adres widoczny dla innych)."""
+    if time.time() - VPN_SEEN[0] > 1.5:
+        got = None
+        c = http.client.HTTPConnection(*STREMIO, timeout=5)
+        try:
+            c.request("GET", "/settings")
+            r = c.getresponse()
+            r.read()
+            h = r.getheader("X-Kadr-Vpn")
+            if h is not None:
+                a, _, b = h.partition(" ")
+                got = ("" if a == "brak" else a, b.strip())
+        except (OSError, http.client.HTTPException):
+            pass
+        finally:
+            c.close()
+        VPN_SEEN[:] = [time.time(), got]
+    return VPN_SEEN[1]
+
+
+def vpn_ok():
+    """Czy wolno puscic film. Bez wlaczonej opcji zawsze tak."""
+    c = conf()
+    if not c.get("vpn"):
+        return True
+    i = vpn_info()
+    return bool(i and i[0] and not (i[1] and i[1] == c.get("home")))
+
+
+def vpn_state():
+    c = conf()
+    if not c.get("vpn"):
+        return "NIE"
+    i = vpn_info()
+    if not i:
+        return "TAK, ale Stremio trzeba uruchomic od nowa. Filmy stoja"
+    if not vpn_ok():
+        return f"TAK, VPN ROZLACZONY ({c['vpn']}). Filmy stoja" if not i[0] else "TAK, ale VPN nie zmienia adresu. Filmy stoja"
+    return f"TAK ({c['vpn']}), inni widza {i[1] or 'sprawdzam...'}"
+
+
+def vpn_menu():
+    if conf().get("vpn"):
+        if input("Wylaczyc? Filmy pojda wtedy zwyklym laczem i bedzie widac Twoj adres IP. [t/n]: ").strip().lower() != "t":
+            return
+        conf(vpn="")
+        if patch_server()[0]:
+            restart_stremio()
+        print("Wylaczone.")
+        return
+    l = adapters()
+    if not l:
+        home = my_ip()
+        conf(home=home)
+        print(f"Nie widze polaczonego VPN. Twoj zwykly adres to {home or 'nieznany'}.")
+        input("Polacz sie teraz w swojej aplikacji VPN i nacisnij Enter. ")
+        l = adapters()
+        if not l:
+            l = adapters(True)
+            print("\nNie rozpoznaje go po nazwie, wiec pokazuje wszystkie. NIE wybieraj zwyklego Wi-Fi ani kabla.")
+        if not l:
+            print("Nie widze zadnych polaczen. Nic nie zmieniam.")
+            return
+    print("\nPolaczenia:")
+    for n, (name, addr) in enumerate(l, 1):
+        print(f"  {n}  {name}  ({addr})")
+    k = input("Ktore to Twoj VPN? Numer, a potem Enter: ").strip()
+    if not k.isdigit() or not 0 < int(k) <= len(l):
+        print("Nic nie zmieniam.")
+        return
+    print("Uruchamiam Stremio od nowa...", flush=True)
+    conf(vpn=l[int(k) - 1][0])
+    good = patch_server()[1]
+    if not good:
+        conf(vpn="")
+        patch_server(quiet=True)
+        restart_stremio()
+        print("Nie udalo sie zmienic Stremio, wiec nie moge tego zagwarantowac. Opcja zostaje WYLACZONA.")
+        return
+    restart_stremio()
+    for _ in range(25):
+        VPN_SEEN[0] = 0
+        i = vpn_info()
+        if i and i[1]:
+            break
+        time.sleep(1)
+    print("\nFilmy tylko przez VPN: " + vpn_state())
+    i, home = vpn_info(), conf().get("home")
+    if i and i[1] and home and i[1] != home:
+        print(f"Sprawdzone: zwykly adres {home}, a w torrentach {i[1]}.")
+    elif i and i[1]:
+        print("Otworz na telefonie w domowym Wi-Fi (bez VPN) strone 1.1.1.1/cdn-cgi/trace. Adres w linii ip= musi byc INNY niz powyzej.")
+    print("Jesli masz otwarte okno Stremio, zamknij je calkiem i wlacz jeszcze raz.")
 
 
 def restart_stremio():
@@ -1082,10 +1290,29 @@ class H(BaseHTTPRequestHandler):
             if up in ready:
                 return False
 
+    def wait_vpn(self):
+        """Trzyma prosbe o film, az VPN sie polaczy. Film rusza wtedy sam."""
+        t = time.time()
+        while not vpn_ok():
+            if time.time() - t > 600:
+                return False
+            if select.select([self.connection], [], [], 1)[0]:
+                try:
+                    if not self.connection.recv(1, socket.MSG_PEEK):
+                        return False
+                except OSError:
+                    return False
+                time.sleep(1)
+        return True
+
     def proxy(self, path):
         LAST[0] = time.time()
         n = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(n) if n else None
+        if path.endswith("/stats.json") and not vpn_ok():
+            return self.plain(200, b'{"vpn":false}', Content_Type="application/json", Access_Control_Allow_Origin="*", Cache_Control="no-store")
+        if re.match(r"/([0-9a-fA-F]{40}/(create|-?\d+)|hlsv2/)", path) and not self.wait_vpn():
+            return self.plain(503)
         sent, t = False, time.time()
         try:
             m = re.match(r"/([0-9a-fA-F]{40})/(create|-?\d+)", path)
@@ -1187,6 +1414,7 @@ def menu(srv):
   6  Wlaczaj razem z Windowsem: {yn(autostart())}
   7  Otworz Kadr na tym komputerze
   8  Blokuj wysylanie filmow takze w aplikacji Stremio: {upload_state()}
+  9  Filmy tylko przez VPN: {vpn_state()}
   0  Zakoncz
 """, flush=True)
         try:
@@ -1214,15 +1442,17 @@ def menu(srv):
             webbrowser.open(f"http://localhost:{PORT}/")
         elif k == "8":
             on = upload_state() != "TAK"
-            print("Zmienie jedno ustawienie w pliku server.js programu Stremio. Kopia oryginalu zostanie obok." if on else "Przywroce oryginalny plik, Stremio znow bedzie wysylac.")
+            print("Zmienie jedno ustawienie w pliku server.js programu Stremio. Kopia oryginalu zostanie obok." if on else "Cofne zmiane, Stremio znow bedzie wysylac.")
             if input("Stremio uruchomi sie od nowa, wiec film sie przerwie. Kontynuowac? [t/n]: ").strip().lower() in ("t", "tak", "y"):
-                if block_upload(on):
+                conf(noup=on)
+                if patch_server()[0]:
                     restart_stremio()
                     print("Gotowe. Jesli masz otwarte okno Stremio, zamknij je calkiem i wlacz jeszcze raz.")
-                conf(noup=on)
+        elif k == "9":
+            vpn_menu()
         elif k == "0":
             return
-        if k in ("1", "2", "3", "4", "8"):
+        if k in ("1", "2", "3", "4", "8", "9"):
             input("\nEnter wraca do menu. ")
 
 
@@ -1243,8 +1473,8 @@ def main():
             if i == 9:
                 sys.exit(f"Port {PORT} jest zajety. Kadr juz dziala w innym oknie albo zajmuje go inny program.")
             time.sleep(.5)
-    if conf().get("noup") and block_upload(True, quiet=True):
-        note("Stremio sie zaktualizowalo, blokada wysylania wlaczona ponownie.")
+    if (conf().get("noup") or conf().get("vpn")) and patch_server(quiet=True)[0]:
+        note("Stremio sie zaktualizowalo, wlaczam ponownie blokady.")
         restart_stremio()
     if not stremio_ok():
         start_stremio()
