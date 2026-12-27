@@ -5,7 +5,7 @@ import array, base64, glob, hashlib, http.client, json, math, operator, os, queu
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = (2026, 12, 27, 2)  # wieksza liczba = program zaktualizuje sie sam
+VERSION = (2026, 12, 27, 3)  # wieksza liczba = program zaktualizuje sie sam
 SITE = os.environ.get("KADR_SITE", "https://itsnajt.github.io/kadr/")
 PORT = int(os.environ.get("KADR_PORT", 8080))
 STREMIO = ("127.0.0.1", int(os.environ.get("STREMIO_PORT", 11470)))
@@ -493,7 +493,7 @@ def self_test():
         return st == 200, "wersja " + str((json.loads(b).get("values") or {}).get("serverVersion", "?")) if st == 200 else f"kod {st}"
 
     def create():
-        body = json.dumps({"torrent": {"infoHash": h}, "peerSearch": {"sources": ["dht:" + h], "min": 40, "max": 150}, "guessFileIdx": {}})
+        body = json.dumps({"torrent": {"infoHash": h}, "guessFileIdx": {}})
         st, b = call("POST", f"/{h}/create", body, {"Content-Type": "application/json"}, 60)
         return st == 200, f"kod {st}, osob: {json.loads(b).get('peers', '?')}" if st == 200 else f"kod {st}"
 
@@ -532,7 +532,8 @@ def sget(path, timeout=120):
 
 
 def allow_two():
-    """Stremio domyslnie obsluguje jedna konwersje naraz, a dzwiek i napisy z pliku to juz dwie i wylaczaja sie nawzajem."""
+    """Stremio domyslnie obsluguje jedna konwersje naraz, a dzwiek i napisy z pliku to juz dwie i wylaczaja sie nawzajem.
+    Tylko przy starcie: zapis ustawien uruchamia w Stremio czyszczenie pamieci podrecznej, a to psuloby trwajacy film."""
     if json.loads(sget("/settings", 10)).get("values", {}).get("transcodeConcurrency", 1) >= 4:
         return
     c = http.client.HTTPConnection(*STREMIO, timeout=10)
@@ -596,7 +597,6 @@ def mix(name, q):
     aq = f"mediaURL={enc(local_url(q['a']), safe='')}&videoCodecs=h264&audioCodecs=aac&maxAudioChannels=2"
     aud = f"/hlsv2/{q['i']}a/audio{q['t']}"
     if name == "master.m3u8":
-        allow_two()
         cs = "".join(f"&videoCodecs={c}" for c in q["c"].split(",") if c in ("h264", "h265"))
         f = q.get("f") == "1"
         v = f"/hlsv2/{q['i']}{'f' if f else 'v'}/video0.m3u8?mediaURL={enc(local_url(q['v']), safe='')}{'&forceTranscoding=1' if f else ''}{cs}&audioCodecs=aac&maxAudioChannels=2"
@@ -720,7 +720,7 @@ def watch():
     while True:
         ok = stremio_ok()
         if ok != was:
-            if ok:
+            if ok and was is None:
                 try:
                     allow_two()
                 except (OSError, ValueError, http.client.HTTPException):

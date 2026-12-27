@@ -118,9 +118,12 @@ function lib() {
 const kbs = (b) => (b > 1e6 ? (b / 1e6).toFixed(1).replace('.', ',') + ' MB/s' : Math.round(b / 1e3) + ' KB/s');
 function why() {
   const x = X; if (!x) return;
-  if (!x.cls.wait || x.failing) { x.ws = 0; if (x.ld.textContent) x.ld.textContent = ''; return; }
+  if (!x.cls.wait || x.failing) { x.ws = 0; if (x.slow) { x.slow.close(); x.slow = null; } if (x.ld.textContent) x.ld.textContent = ''; return; }
   if (!x.ws) { x.ws = Date.now(); return; }
   if (x.asking) return;
+  if (mixed() && Date.now() - x.ws > 15000) { // drugie zrodlo nie moze zatrzymac filmu
+    const at = now(); dropMix(); x.trans = ''; x.ws = 0; toast('Drugie źródło nie nadąża, wracam do własnego dźwięku filmu'); load(x.o.src, at); return;
+  }
   const t = (Date.now() - x.ws) / 1000, say = (m) => { if (X === x && x.cls.wait) x.ld.textContent = m; };
   const l = [x.o.src].concat(mixed() ? [x.mix.src] : []).map((s) => s.s.infoHash).filter(Boolean);
   const conv = mixed() ? 'Komputer łączy oba pliki' : x.trans ? 'Komputer zamienia film' : 'Wczytuję film';
@@ -128,14 +131,25 @@ function why() {
   x.asking = true;
   Promise.all(l.map((q) => C.getJSON(`${cfg.server.replace(/\/+$/, '')}/${q.toLowerCase()}/stats.json`, 6000, true))).then((a) => {
     x.asking = false;
-    const w = a.map((q) => q || {}).sort((p, q) => (p.downloadSpeed || 0) - (q.downloadSpeed || 0))[0], n = w.peers || 0, v = w.downloadSpeed || 0;
+    const w = a.map((q) => q || {}).sort((p, q) => (p.downloadSpeed || 0) - (q.downloadSpeed || 0))[0], n = w.peers || 0, v = w.downloadSpeed || 0, all = Math.max(n, w.unique || 0);
+    if (X === x && t > 25 && v < 5e4 && x.cls.wait) offerOther(n);
     say(!n ? (t > 25 ? 'Nikt teraz nie udostępnia tego pliku. Wróć i wybierz inne źródło.' : 'Szukam osób, które udostępniają ten plik…')
-      : `${v < 5e3 && t > 15 ? 'Prawie nic nie przychodzi' : conv} · ${kbs(v)} · połączeń: ${n}` + (t > 30 && v < 3e5 ? '\nTo źródło jest za wolne, spróbuj innego.' : ''));
+      : `${v < 5e3 && t > 15 ? 'Prawie nic nie przychodzi' : conv} · ${kbs(v)} · połączeń: ${n}${all > n ? ' z ' + all + ' znalezionych' : ''}` + (t > 30 && v < 3e5 ? '\nTo źródło jest za wolne, spróbuj innego.' : ''));
   }, () => { x.asking = false; say('Komputer nie odpowiada. Sprawdź okno Kadr.bat.'); });
+}
+function offerOther(n) {
+  const x = X; if (x.told === x.o.src.key || layers.length) return; x.told = x.o.src.key;
+  // najpierw podobna jakosc, potem liczba seedow
+  const alt = x.o.list.filter((s) => s.ok && !x.tried[s.key] && (s.s.url || s.seed > 4)).sort((a, b) => (Math.abs(a.res - x.o.src.res) > 400) - (Math.abs(b.res - x.o.src.res) > 400) || (b.s.url ? 999 : b.seed) - (a.s.url ? 999 : a.seed))[0];
+  x.slow = dialog('To źródło prawie nie działa', n ? 'Plik udostępnia teraz za mało osób, więc film się nie wczyta albo będzie się zacinał.' : 'Nikt teraz nie udostępnia tego pliku.', [
+    alt && { t: 'Włącz inne' + (alt.res ? ' ' + alt.res + 'p' : '') + (alt.seed ? ', seedów: ' + alt.seed : ''), ic: 'play', fn: () => { const at = now(); if (x.mix) dropMix(); x.trans = ''; x.ws = 0; load(alt, at); } },
+    { t: 'Lista źródeł', ic: 'src', fn: () => x.o.sources() }, { t: 'Czekaj dalej', fn: () => {} }].filter(Boolean));
+  const c = x.slow.onclose; x.slow.onclose = () => { x.slow = null; if (c) c(); };
 }
 const ERR = { 0: 'Źródło nie odpowiada. Przy torrencie zwykle znaczy to, że nikt go teraz nie udostępnia albo Stremio na komputerze nie działa.', 2: 'Połączenie ze źródłem zostało przerwane.', 3: 'Telewizor nie radzi sobie z tym plikiem (kodek wideo lub dźwięku).', 4: 'Telewizor nie obsługuje tego formatu albo link już nie działa.' };
 function fail(code) {
   const x = X; if (!x || x.failing) return;
+  if (x.slow) x.slow.close();
   const at = now() || x.want, nxt = x.o.list.find((s) => !x.tried[s.key]), n = Object.keys(x.tried).length;
   clearTimeout(x.dead);
   if (mixed() && !x.good && (x.trans === 'v' || code < 3)) { x.mix.aud = null; x.trans = ''; toast('Nie udało się połączyć tych źródeł, wracam do zwykłego dźwięku'); load(x.o.src, at); return; }
@@ -152,6 +166,7 @@ function fail(code) {
 
 export function stop(quiet) {
   const x = X; if (!x) return;
+  if (x.slow) x.slow.close();
   if (!quiet || x.good) save();
   clearInterval(x.t1); clearInterval(x.t2); clearInterval(x.t3); clearInterval(x.t4); [x.wt, x.dead, x.hid, x.st, x.mt].forEach(clearTimeout);
   unload(); X = null; clear(x.root); x.root.style.display = 'none'; x.root.onmousemove = null;
@@ -348,7 +363,7 @@ function subPanel() {
   panel('Napisy', (sub) => {
     sub.textContent = `Przesunięcie ${String(x.off).replace('.', ',')} s · rozmiar ${Math.round(cfg.size * 100)}%` + (x.pict && x.pict.length ? ` · obrazkowe w pliku (${x.pict.map(C.langName).join(', ')}) nie działają` : '');
     const l = [{ b: 'Wyłączone', on: !x.sub, fn: () => { x.touched = true; useSub(null); } }];
-    if (x.url) l.push(mixRow());
+    if (x.url) mixRows().forEach((q) => l.push(q));
     if (!x.hasEmb) tracks('textTracks').forEach((q) => l.push({ b: C.langName(q.lang), d: 'W pliku' + (q.label ? ' · ' + q.label : ''), on: x.sub && x.sub.track === q.i, fn: () => { x.touched = true; useSub({ track: q.i }); } }));
     x.sl.forEach((s) => l.push({ b: C.langName(s.lang), d: s.n, on: x.sub === s, fn: () => { x.touched = true; useSub(s); } }));
     return l;
@@ -359,6 +374,7 @@ function subPanel() {
 const mixed = () => !!(X.mix && X.mix.aud != null);
 const closeTop = () => { if (layers.length) layers[layers.length - 1].close(); };
 const num = (n) => String(Math.round(n * 100) / 100).replace('.', ',').replace('-', '−');
+const mixRows = () => { const l = X.mix ? null : lastMix(); return (l ? [{ b: 'Przywróć ostatnie łączenie', d: l.src.file, fn: () => { closeTop(); bringMix(l); } }] : []).concat(mixRow()); };
 const mixRow = () => ({ b: 'Z innego źródła…', d: X.mix ? 'Teraz: ' + X.mix.src.file : 'Obraz zostaje, a dźwięk lub napisy bierzesz z drugiego pliku', fn: () => { closeTop(); if (X.mix) mixPanel(); else mixPick(); } });
 function mixPick() {
   const x = X;
@@ -383,7 +399,9 @@ function openMix(src) {
   }));
 }
 function dropMix() {
-  const x = X, had = mixed(); if (x.sub && x.sub.mix) useSub(null);
+  const x = X, had = mixed(), z = x.mix && x.mix.src.s.infoHash;
+  if (z && z !== x.o.src.s.infoHash) fetch(`${cfg.server.replace(/\/+$/, '')}/${z.toLowerCase()}/remove`).catch(() => {}); // nie zabieraj lacza glownemu filmowi
+  if (x.sub && x.sub.mix) useSub(null);
   x.sl = x.sl.filter((q) => !q.mix); x.mix = null; x.mixSet = true; return had;
 }
 function addMixSubs() {
@@ -429,16 +447,23 @@ function mixPanel() {
 function packMix() {
   const x = X, m = x.mix; if (!m || m.aud == null && !(x.sub && x.sub.mix)) return undefined;
   const s = m.src.s, e = x.o.ep;
-  return { v: e ? e.id : x.o.it.id, a: x.o.src.key, key: m.src.key, group: m.src.group, file: m.src.file, s: { infoHash: s.infoHash, fileIdx: s.fileIdx, url: s.url, sources: (s.sources || []).slice(0, 8) }, aud: m.aud, sub: x.sub && x.sub.mix ? m.subs.indexOf(x.sub) : -1, off: m.off };
+  return { v: e ? e.id : x.o.it.id, a: x.o.src.key, key: m.src.key, group: m.src.group, file: m.src.file, s: { infoHash: s.infoHash, fileIdx: s.fileIdx, url: s.url }, aud: m.aud, sub: x.sub && x.sub.mix ? m.subs.indexOf(x.sub) : -1, off: m.off };
 }
-function restoreMix() {
-  const x = X, p = prog.get(x.o.it.id), k = p && p.mix; if (!k || !C.viaPC()) return;
+// Nie wlaczamy tego sami: drugi torrent zabiera lacze, a slaby zatrzymalby caly film.
+function lastMix() {
+  const x = X, p = prog.get(x.o.it.id), k = p && p.mix; if (!k || !C.viaPC()) return null;
   const same = k.v === (x.o.ep ? x.o.ep.id : x.o.it.id);
   const src = x.o.list.filter((s) => s.ok && (same ? s.key === k.key : k.group && s.group === k.group))[0] || same && { s: k.s, key: k.key, group: k.group, file: k.file, tags: [] };
-  if (!src || src.key === x.o.src.key) return;
-  const go = () => openMix(src).then((m) => {
+  return src && src.key !== x.o.src.key ? { k, src, exact: same && k.a === x.o.src.key } : null;
+}
+function restoreMix() {
+  const x = X, w = setInterval(() => { if (X !== x) clearInterval(w); else if (x.good) { clearInterval(w); if (!x.mix && lastMix()) toast('Ostatnio część była z innego źródła. Przywrócisz to w: Dźwięk'); } }, 1000);
+}
+function bringMix({ k, src, exact }) {
+  const x = X; toast('Otwieram drugie źródło…');
+  openMix(src).then((m) => {
     if (X !== x || x.mix) return;
-    x.mix = m; addMixSubs(); const exact = same && k.a === x.o.src.key; m.off = k.off; m.tried = exact;
+    x.mix = m; addMixSubs(); m.off = k.off; m.tried = exact;
     (exact ? Promise.resolve() : alignMix(k.aud)).then(() => {
       if (X !== x || x.mix !== m) return;
       if (k.sub >= 0 && m.subs[k.sub]) { x.touched = true; useSub(m.subs[k.sub]); }
@@ -446,7 +471,6 @@ function restoreMix() {
       if (k.aud != null && q) { m.aud = k.aud; m.lang = q.language || ''; reMix(); }
     });
   }).catch(() => { if (X === x) toast('Źródło z dźwiękiem lub napisami nie odpowiada'); });
-  const w = setInterval(() => { if (X !== x) clearInterval(w); else if (x.good) { clearInterval(w); go(); } }, 300);
 }
 function audioPanel() {
   const x = X;
@@ -458,7 +482,7 @@ function audioPanel() {
       if (layers.length) layers[layers.length - 1].close(); repairAudio();
     } });
     sub.textContent = l.length ? '' : 'Telewizor nie udostępnia ścieżek dźwiękowych tego pliku.';
-    if (x.url) l.push(mixRow());
+    if (x.url) mixRows().forEach((q) => l.push(q));
     return l;
   });
 }

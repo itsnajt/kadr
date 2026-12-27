@@ -226,7 +226,7 @@ export function parseStream(s, a) {
 export function rank(list) {
   const want = +cfg.res;
   const sc = (o) => (o.ok ? 1000 : 0) - o.warn.length * 120 - (o.cam ? 400 : 0) + (o.s.url ? 60 : 0) + (o.pl && prof.cur.kind === 'pl' ? 90 : 0)
-    + (o.res === want ? 200 : o.res && o.res < want ? 100 - (want - o.res) / 40 : 20) + Math.min(o.seed, 50) / 2 - (o.gb > 25 ? 40 : 0);
+    + (o.res === want ? 200 : o.res && o.res < want ? 100 - (want - o.res) / 40 : 20) + Math.min(o.seed, 50) / 2 - (o.seed && o.seed < 5 && !o.s.url ? 130 : 0) - (o.gb > 25 ? 40 : 0);
   return list.map((o, i) => [sc(o), i, o]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).map((x) => x[2]);
 }
 export function streams(type, id, onPart) {
@@ -245,10 +245,11 @@ export function streamUrl(o, ep) {
   const s = o.s;
   if (s.url) return Promise.resolve(s.url);
   const base = cfg.server.replace(/\/+$/, ''), hash = s.infoHash.toLowerCase(), idx = s.fileIdx == null ? -1 : s.fileIdx;
-  const src = (s.sources && s.sources.length ? s.sources : []).concat(['dht:' + hash]);
-  const body = { torrent: { infoHash: hash }, peerSearch: { sources: src, min: 40, max: 150 }, guessFileIdx: idx >= 0 ? false : ep ? { season: ep.season, episode: ep.episode } : {} };
+  // bez trackerow od dodatku nic nie podajemy, bo wtedy Stremio uzywa wlasnej, pelnej listy; samo DHT znajduje malo osob
+  const given = (s.sources || []).filter((x) => /^tracker:/.test(x)), src = given.length ? given.concat(['dht:' + hash]) : [];
+  const body = { torrent: { infoHash: hash }, peerSearch: src.length ? { sources: src, min: 40, max: 150 } : undefined, guessFileIdx: idx >= 0 ? false : ep ? { season: ep.season, episode: ep.episode } : {} };
   const q = src.map((x) => 'tr=' + encodeURIComponent(x)).join('&');
-  const direct = `${base}/${hash}/${idx}?${q}`;
+  const direct = `${base}/${hash}/${idx}${q ? '?' + q : ''}`;
   // serwer moze odrzucic POST z obcej strony; wtedy sam adres GET tez uruchamia torrent
   const t = new Promise((ok) => setTimeout(() => ok(null), 15000));
   return Promise.race([fetch(`${base}/${hash}/create`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json()).catch(() => null), t])
