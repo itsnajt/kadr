@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+# Wklada start.js, start.css, wyglad.css i czcionke do ../userScript.js miedzy znaczniki. Uruchom po kazdej zmianie.
+import re,base64,json,os,subprocess
+D=os.path.dirname(os.path.abspath(__file__));R=lambda n:open(os.path.join(D,n),encoding='utf-8').read()
+def css(t):
+    t=re.sub(r'/\*.*?\*/','',t,flags=re.S);t=re.sub(r'\s+',' ',t);t=re.sub(r'\s*([{};,>])\s*',r'\1',t);t=re.sub(r':\s+',':',t);return t.replace(';}','}').strip()
+W=re.sub(r'(^|[},])N ',r'\1html.kadr-nowy ',css(R('wyglad.css')))
+assert ' N ' not in W and not re.search(r'[},]N ',W)
+f=[base64.b64encode(open(os.path.join(D,n),'rb').read()).decode() for n in('fig-latin.woff2','fig-latin-ext.woff2')]
+js=R('start.js')+'''
+var KL_FONT=%s;
+function klFont(){ // Figtree (OFL), tylko potrzebne litery; bez pobierania z sieci
+  if(KL.font||!window.FontFace||!document.fonts)return;KL.font=!0;
+  KL_FONT.forEach(function(e){try{for(var t=atob(e),n=new Uint8Array(t.length),r=0;r<t.length;r++)n[r]=t.charCodeAt(r);var o=new FontFace("KadrF",n.buffer,{weight:"300 900"});document.fonts.add(o),o.load().catch(function(){})}catch(e){}});
+}
+function klLook(){var e=klOn();document.documentElement.classList.toggle("kadr-nowy",e),e?(klFont(),klBuild()):klShow(!1),klSoon()}
+function klStart(){
+  Cr(%s);Cr(%s);
+  window.addEventListener("keydown",function(e){!kU.on&&klKey(e)&&(e.preventDefault(),e.stopImmediatePropagation())},!0);
+  window.addEventListener("keyup",function(e){(KL.shown||KL.hold)&&(klUp(e),e.keyCode>=37&&e.keyCode<=40||13===e.keyCode)&&(e.preventDefault(),e.stopImmediatePropagation())},!0);
+  setInterval(function(){klOn()&&KL.rows.length&&klSync()},400);
+  ot("kadrLook",function(e){klLook(),e.detail.newValue&&!KL.rows.length&&klRun({browseEndpoint:{browseId:"FEtopics"}}).catch(function(){})});klLook();
+  Fv.getInstance().then(function(e){e.setHook("browseEndpoint",function(e,t,n){ // wejscie na strone z dowolnego miejsca YouTube
+    var r=klCmdId(t);KL.full=2===KL.full;
+    if(r&&!KL.full&&KL.want!==r&&(KL.store[r]||"FEtopics"===r)){KL.want=r,KL.learn=!0,KL.seenAt=Date.now(),KL.store[r]&&(klUse(r),KL.store[r].sig=KL.sig=null),klSoon()}else r&&r===KL.want&&!KL.full&&(KL.home=!0,KL.away=0,klSoon());
+    return e(t,n)})}).catch(function(){});
+}
+'''%(json.dumps(f),json.dumps(css(R('start.css'))),json.dumps(W))
+E=os.path.join(D,'../../../../kadr/node_modules/.bin/esbuild')
+p=os.path.join(D,'../userScript.js');s=open(p,encoding='utf-8').read();A,B='/*KADR-START*/','/*KADR-KONIEC*/'
+assert s.count(A)==1 and s.count(B)==1
+i,j=s.index(A)+len(A),s.index(B);s=s[:i]+'\n'+js+s[j:];open(p,'w',encoding='utf-8').write(s);print('userScript.js',len(s.encode()),'dodatek',len(js.encode()))

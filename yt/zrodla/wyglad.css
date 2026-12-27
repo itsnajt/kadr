@@ -1,0 +1,55 @@
+/* ---- wyglad prawdziwego YouTube (wszystko pod html.kadr-nowy) ----
+   Uwaga: klasa zylon-focus jest na calej sciezce zaznaczenia, wiec regula moze dotyczyc tylko samego przycisku lub kafelka. */
+N #container,N .RAE3Re .AmQJbe,N .ZghAqf,N .app-quality-root .DnwJH,N .geClSe,N .hsdF6b,N .k82tDb,N .p0DeOc,N .qRdzpd.stQChb .TYE3Ed,N .tVp1L,N ytlr-surface-page{background-color:#0a0d13!important}
+N .p0DeOc,N ytlr-surface-page{background-image:none!important}
+N .ytLrAnimatedOverlayContainer,N .ytLrGuideResponseMask{background-color:#0f1420!important}
+N .ytLrGuideResponseGradient{display:none}
+N ytlr-player-focus-ring{border:.26rem solid #fff!important}
+N yt-formatted-string,N ytlr-button,N ytlr-search-text-box,N ytlr-progress-bar{font-family:KadrF,Roboto,Noto Sans,Arial,sans-serif!important}
+/* miniatury */
+N ytlr-tile-header-renderer,N ytlr-tile-renderer ytlr-thumbnail-details{border-radius:1.05rem!important;overflow:hidden!important}
+N ytlr-tile-renderer{background:transparent!important}
+N ytlr-tile-renderer ytlr-tile-metadata-renderer,N ytlr-tile-metadata-renderer>div{background:transparent!important}
+N ytlr-tile-renderer ytlr-tile-metadata-renderer yt-formatted-string{color:#a9b2c3!important}
+N ytlr-tile-renderer ytlr-tile-metadata-renderer yt-formatted-string:first-of-type{color:#e3e8f2!important}
+N ytlr-tile-renderer.zylon-focus ytlr-tile-header-renderer{box-shadow:0 0 0 .24rem #fff!important}
+N ytlr-tile-renderer.zylon-focus ytlr-tile-metadata-renderer yt-formatted-string{color:#fff!important}
+N ytlr-shelf-header-layout yt-formatted-string{color:#fff!important;font-weight:600!important}
+/* przyciski */
+N ytlr-button-renderer yt-button-container,N ytlr-button yt-button-container{border-radius:2.4rem!important}
+N .ltewod,N .MIiKQd.CgA6bd,N .clJQEe,N .dySudf,N ytlr-button-renderer yt-button-container:not(.zylon-focus){background-color:rgba(255,255,255,.15)!important;background-image:none!important;box-shadow:inset 0 0 0 .07rem rgba(255,255,255,.2),inset 0 .09rem 0 rgba(255,255,255,.24)!important}
+N .ltewod.BZ345e,N yt-button-container.zylon-focus,N ytlr-button-renderer.zylon-focus yt-button-container,N ytlr-button.zylon-focus yt-button-container{background-color:#fff!important;box-shadow:none!important;color:#0a0d13!important}
+N .ltewod.BZ345e yt-formatted-string,N .ltewod.BZ345e yt-icon,N yt-button-container.zylon-focus yt-formatted-string,N yt-button-container.zylon-focus yt-icon,N ytlr-button-renderer.zylon-focus yt-formatted-string,N ytlr-button-renderer.zylon-focus yt-icon,N ytlr-button.zylon-focus yt-formatted-string,N ytlr-button.zylon-focus yt-icon{color:#0a0d13!important}
+/* odtwarzacz */
+N .ytLrWatchDefaultShadow,N .ytLrWatchDefault2025Shadow,N [idomkey=shadow]{background:linear-gradient(0deg,rgba(10,13,19,.94) 0,rgba(10,13,19,.62) 34%,rgba(10,13,19,0) 62%)!important}
+N ytlr-video-title-tray yt-formatted-string,N ytlr-watch-metadata yt-formatted-string{background:none!important}
+N ytlr-video-title-tray [idomkey=title-text],N ytlr-watch-metadata [idomkey=title-text]{font-weight:700!important;letter-spacing:-.01em}
+N .ytLrProgressBarSliderBase,N .ytLrProgressBarSlider{border-radius:.5rem!important}
+N .ytLrProgressBarPlayed{background-color:#fff!important;border-radius:.5rem!important}
+N .ytLrProgressBarPlayhead{background-color:#fff!important;box-shadow:0 0 0 .22rem rgba(10,13,19,.5)!important}
+/* menu boczne, panele, okna */
+N ytlr-guide-response yt-formatted-string{font-weight:500!important}
+N ytlr-guide-entry-renderer{border-radius:1.5rem!important}
+N ytlr-guide-entry-renderer.zylon-focus{background-color:#fff!important}
+N ytlr-guide-entry-renderer.zylon-focus yt-formatted-string,N ytlr-guide-entry-renderer.zylon-focus yt-icon{color:#0a0d13!important}
+N ytlr-overlay-panel-renderer,N ytlr-engagement-panel-section-list-renderer,N ytlr-structured-description-content-renderer{background-color:#1b2232!important}
+N ytlr-overlay-panel-renderer{border-radius:1.5rem!important}
+N ytlr-compact-link-renderer,N ytlr-toggle-item,N ytlr-setting-action-renderer,N ytlr-setting-boolean-renderer{border-radius:1rem!important}
+N ytlr-compact-link-renderer.zylon-focus{background-color:#fff!important}
+N ytlr-compact-link-renderer.zylon-focus yt-formatted-string,N ytlr-compact-link-renderer.zylon-focus yt-icon{color:#0a0d13!important}
+/* szukanie */
+N ytlr-search-bar,N ytlr-search-text-box{border-radius:2.2rem!important}
+N ytlr-search-text-box{background-color:#1b2232!important}
+/* panel Better YouTube */
+N .kadr-ui{background:#0f1420;font-family:KadrF,Roboto,Arial,sans-serif}
+N .kadr-h{letter-spacing:-.02em;font-size:5vh}
+N .kadr-tab{background:#1f283a;font-weight:600}
+N .kadr-tab.kadr-cur{background:#36425c}
+N .kadr-list{background:#1b2232;border-radius:2.6vh;left:4vh;right:4vh;padding:1vh}
+N .kadr-row{border-radius:1.8vh}
+N .kadr-on .kadr-tab.kadr-f,N .kadr-on .kadr-row.kadr-f{background:#fff;color:#0f1420}
+N .kadr-sw{background:#5d6880}
+N .kadr-sw.kadr-yes,N .kadr-row.kadr-f .kadr-sw.kadr-yes{background:#1f9d6b}
+N .kadr-foot{left:6vh;color:#b4bccb}
+N .kadr-tip{color:#8f99ad}
+N .ytaf-toast{background:#1b2232;border-radius:1.6vh;font-family:KadrF,Roboto,Arial,sans-serif}
