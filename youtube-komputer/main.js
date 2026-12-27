@@ -1,12 +1,23 @@
 // Prosta przegladarka na jedna strone: youtube.com/tv ze skryptem yt/userScript.js z itsnajt/kadr (GPL-3.0).
 // Zabezpieczenia przegladarki zostaja wlaczone: strona dziala pod wlasnym adresem, w piaskownicy, bez dostepu do komputera.
-const { app, BrowserWindow, session, ipcMain } = require('electron');
+const { app, BrowserWindow, session, ipcMain, net } = require('electron');
 const fs = require('fs'), path = require('path');
 const START = 'https://www.youtube.com/tv#/?env_isLimitedAnimation=1&env_enableWebSpeech=1&env_enableVoice=1'; // te same ustawienia co na telewizorze (yt/boot.src.js)
 const UA = 'Mozilla/5.0 (Linux; NetCast; U) AppleWebKit/537.31 (KHTML, like Gecko) Chrome/87.0.4280.88 Safari/537.31 SmartTV/10.0';
 const yt = (u) => { try { const x = new URL(u); return x.protocol === 'https:' && x.hostname === 'www.youtube.com' && /^\/tv(\/|$)/.test(x.pathname); } catch (e) { return false; } };
-const script = fs.readFileSync(path.join(__dirname, 'userScript.js'), 'utf8');
+let script = fs.readFileSync(path.join(__dirname, 'userScript.js'), 'utf8');
 let win = null;
+
+// Ten sam skrypt, ktory dostaje telewizor. Bez internetu albo przy bledzie zostaje ostatni zapisany, a na koncu ten z programu.
+const NEW = 'https://itsnajt.github.io/kadr/yt/userScript.js', okay = (t) => t.length > 100000 && t.includes('__YOUTUBE_PLATFORM__') && t.includes('kadrSettings');
+async function refresh() {
+  const f = path.join(app.getPath('userData'), 'skrypt.js');
+  try { const t = fs.readFileSync(f, 'utf8'); if (okay(t)) script = t; } catch (e) { /* jeszcze nie zapisany */ }
+  try {
+    const r = await net.fetch(NEW, { cache: 'no-cache', credentials: 'omit', signal: AbortSignal.timeout(4000) }), t = r.ok ? await r.text() : '';
+    if (okay(t)) { script = t; fs.writeFileSync(f, t); }
+  } catch (e) { /* bez zmian */ }
+}
 
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
@@ -14,7 +25,7 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 ipcMain.on('skrypt', (e) => { e.returnValue = e.senderFrame && e.senderFrame === e.sender.mainFrame && yt(e.senderFrame.url) ? script : ''; });
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   const s = session.fromPartition('persist:yt');
   s.setUserAgent(UA, 'pl');
   s.setPermissionRequestHandler((w, p, done) => done(p === 'fullscreen'));
@@ -41,7 +52,8 @@ app.whenReady().then(() => {
   });
   c.on('render-process-gone', () => c.loadURL(START).catch(() => {}));
   win.on('closed', () => { win = null; });
-  c.loadURL(START).catch(() => {});
+  await refresh();
+  if (win) c.loadURL(START).catch(() => {});
 });
 app.on('window-all-closed', () => app.quit());
 
