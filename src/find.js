@@ -45,7 +45,7 @@ export function scan(o) {
     const nets = [], add = (n) => { if (n && nets.indexOf(n) < 0) nets.push(n); };
     add(own); add((o.last || '').replace(/\.\d+$/, ''));
     COMMON.slice(0, o.wide ? 99 : nets.length ? 0 : 3).forEach(add);
-    if (o.last) list.push(o.last);
+    if (o.last && !o.skip) list.push(o.last);
     nets.forEach((n) => { for (let i = 1; i < 255; i++) if (`${n}.${i}` !== o.last) list.push(`${n}.${i}`); });
     total = list.length;
     for (let i = 0; i < 32; i++) next();

@@ -67,7 +67,14 @@ export const shareLink = () => location.href.split('#')[0] + cfgHash();
 export const pcBase = () => { const m = /^(http:\/\/[^/]+)\/s$/.exec(cfg.server); return location.protocol === 'https:' && m ? m[1] : ''; };
 // ostatni podany komputer; zostaje, nawet gdy w ustawieniach jest juz co innego
 export const lastPC = () => (PCRE.test(cfg.server) ? cfg.server : db.get('pc', ''));
-export function hop(it, ask) { // ask: po przejsciu zapytaj, kto oglada
+// Jedyne pewne sprawdzenie ze strony https to samo przejscie. Dopoki komputer milczy, ta strona zyje,
+// wiec po chwili przerywamy, zanim telewizor pokaze swoja strone bledu.
+let hopT;
+export const unhop = () => { if (hopT) { clearTimeout(hopT); hopT = 0; window.stop(); } };
+addEventListener('pagehide', () => { clearTimeout(hopT); hopT = 0; });
+export function hop(it, ask, fail) { // ask: po przejsciu zapytaj, kto oglada
+  unhop();
+  hopT = setTimeout(() => { unhop(); if (fail) fail(); else toast('Komputer nie odpowiada. Sprawdź, czy działa na nim Kadr.bat.'); }, 2500);
   const o = it && { id: it.id, type: it.type, name: it.name, poster: it.poster, bg: it.bg, logo: it.logo, desc: it.desc, rel: it.rel, rt: it.rt, gen: it.gen, rate: it.rate, pl: it.pl };
   location.href = pcBase() + '/index.html' + cfgHash() + '&p=' + b64(JSON.stringify({ l: prof.list, a: prof.act })) + (ask ? '&w=1' : '') + (o ? '&o=' + b64(JSON.stringify(o)) : '');
 }

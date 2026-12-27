@@ -1,6 +1,6 @@
 import * as C from './core.js';
 import { Virt, Btns, Keys, Screen, shelf, cardFill, pic, setPic, backdrop, freeBackdrop, layers, layer, dialog, ask, rawType, applyLook, TV } from './ui.js';
-import { scan, ipOf, probe } from './find.js';
+import { scan, ipOf } from './find.js';
 import { play, playerKey, playing, remoteState, remoteCmd } from './player.js';
 const { $, h, ic, clear, T, cfg, db, prog, mine, hms, toast } = C;
 
@@ -638,7 +638,6 @@ const go = () => {
   if (many() && !it && !viaHop) { picker(true); return; }
   openNav(0);
   if (it) push(Detail(it));
-  else autoPC();
 };
 // Ekran startowy: pokazuje sie od razu, gdy kiedykolwiek podano komputer.
 // go() = dalej bez komputera
@@ -647,35 +646,35 @@ function startPC(go) {
   const s = new Screen(), t = h('h2', 'wide'), d = h('p'), i = h('i'), bar = h('div', 'bar', i), im = pic(), btns = new Btns([], 'sm', 190);
   const link = h('div', 'lk', $('splash').firstChild.cloneNode(true), h('span', 'a', ic('tv')), h('u'), h('u'), h('u'), h('span', 'b', ic('pc')));
   const el = h('div', 'st', im, link, t, d, bar, btns.el);
-  let ip = ipOf(C.lastPC()), dead = false, tok = 0, timer, looked = false, stop = null, moved = false;
-  const halt = () => { tok++; clearTimeout(timer); if (stop) stop(); stop = null; };
+  let ip = ipOf(C.lastPC()), dead = false, timer, looked = false, stop = null;
+  const run = () => /run/.test(el.className);
+  const halt = () => { clearTimeout(timer); C.unhop(); if (stop) stop(); stop = null; };
   const show = (c, title, text) => { el.className = 'st ' + c; t.textContent = title; d.textContent = text; };
-  const hop = () => { if (dead) return; halt(); found(ip); show('go', 'Łączę z komputerem', ip); C.hop(null, true); };
-  const skip = () => { if (dead) return; dead = true; halt(); L.close(); go(); };
-  const same = (my) => my === tok && !dead;
-  const ready = (auto) => {
+  const skip = () => { if (dead) return; dead = true; halt(); if (!ip) db.set('nopc', 1); L.close(); go(); };
+  const type = () => { halt(); el.className = 'st paused'; typePC(() => { const n = ipOf(cfg.server); if (!n) { ip = ''; skip(); return; } ip = n; looked = false; btns.set(list(), 0); now(); });
+    const A = layers[layers.length - 1], c = A.onclose; A.onclose = () => { if (c) c(); setTimeout(() => { if (!dead && el.className === 'st paused') begin(false); }); }; };
+  const look = () => { // router mogl dac komputerowi inny adres
+    if (looked) return; looked = true; const old = ip;
+    stop = scan({ last: old, skip: true, wide: !old, done: (n) => {
+      stop = null; if (dead) return;
+      if (n) { halt(); ip = n; btns.set(list(), 0); show('ok', old ? 'Komputer ma nowy adres' : 'Znaleziono komputer', `${n}. Naciśnij „Połącz”.`); } else if (!old) show('off', 'Nie znalazłem komputera', 'Włącz na nim Kadr.bat i wpisz adres, który pokaże jego okno.');
+    } });
+  };
+  const attempt = () => {
+    if (dead) return; found(ip);
+    C.hop(null, true, () => { if (dead) return; show('off', 'Komputer nie odpowiada', `Włącz na nim Kadr.bat, a połączę się sam. Adres: ${ip}`); look(); timer = setTimeout(attempt, 4000); });
+  };
+  const now = () => { clearTimeout(timer); show('go', 'Łączę z komputerem', ip); attempt(); };
+  const begin = (auto) => {
     halt();
-    if (auto && !moved) { show('ok run', 'Komputer gotowy', ip); timer = setTimeout(hop, 2000); } else show('ok', 'Komputer gotowy', 'Naciśnij „Połącz”.');
+    if (!ip) { show('', 'Szukam komputera', 'Włącz na nim Kadr.bat. Dzięki niemu działają torrenty.'); look(); } else if (auto) { show('run', 'Łączę z komputerem', ip); timer = setTimeout(now, 2000); } else show('ok', 'Połączyć z komputerem?', `Adres: ${ip}`);
   };
-  const off = () => show('off', 'Komputer nie odpowiada', `Włącz na nim Kadr.bat, a połączę się sam. Adres: ${ip}`);
-  const check = (auto) => {
-    const my = ++tok;
-    probe(ip).then((r) => (r < 0 ? probe('198.51.100.1', 500).then((x) => (x < 0 ? 2 : 0)) : r)).then((r) => {
-      if (!same(my)) return;
-      if (r === 1) { ready(auto); return; }
-      if (r === 2) { show('ok', 'Połączyć z komputerem?', `Włącz na nim Kadr.bat i naciśnij „Połącz”. Adres: ${ip}`); return; } // przegladarka nie daje sprawdzic
-      off(); timer = setTimeout(() => check(auto), 3000);
-      if (looked) return;
-      looked = true; // raz rozgladamy sie, czy router nie dal komputerowi innego adresu
-      stop = scan({ last: ip, done: (n) => { stop = null; if (!dead && n && n !== ip) { halt(); ip = n; show('ok', 'Komputer ma nowy adres', `${n}. Naciśnij „Połącz”.`); } } });
-    });
-  };
-  const begin = (auto) => { halt(); show('', 'Szukam komputera', ip); check(auto); };
-  btns.set([{ t: 'Połącz', ic: 'play', fn: hop }, { t: 'Bez komputera', fn: skip }, { t: 'Zmień adres', fn: () => { halt(); typePC(() => { const n = ipOf(cfg.server); if (n) { ip = n; looked = moved = false; begin(true); } else skip(); }); const A = layers[layers.length - 1], c = A.onclose; A.onclose = () => { if (c) c(); setTimeout(() => { if (!dead && layers[layers.length - 1] === L && el.className === 'st paused') begin(false); }); }; el.className = 'st paused'; } }]);
+  const list = () => (ip ? [{ t: 'Połącz', ic: 'play', fn: now }, { t: 'Bez komputera', fn: skip }, { t: 'Zmień adres', fn: type }] : [{ t: 'Wpisz adres', fn: type }, { t: 'Bez komputera', fn: skip }]);
+  btns.set(list());
   s.zones([btns]);
   const L = layer(el, s, () => { skip(); return true; });
   const key = L.key; L.key = (k) => { // ruszenie pilotem zatrzymuje samoczynne laczenie
-    if (k !== 'ok') { moved = true; if (/run/.test(el.className)) { halt(); ready(false); } }
+    if (k !== 'ok') { if (run()) begin(false); else if (/off/.test(el.className) && ip) { clearTimeout(timer); C.unhop(); timer = setTimeout(attempt, 6000); } }
     return key(k);
   };
   const last = prog.list()[0], bg = last && last.it.bg;
@@ -685,15 +684,6 @@ function startPC(go) {
   addEventListener('pageshow', (e) => { if (e.persisted && !dead) begin(false); });
   begin(!(nav && nav.type === 2));
 }
-function autoPC() {
-  if (location.protocol !== 'https:' || C.lastPC() || !TV || cfg.server) return;
-  // bez zapisanego komputera szukamy sami tylko na telewizorze, nie u przypadkowego goscia strony
-  setTimeout(() => scan({ done: (ip) => {
-    if (!ip) return; found(ip);
-    if (!layers.length && !playing() && !stack.length) dialog('Znaleziono komputer', 'Torrenty działają tylko przez komputer z włączonym Kadr.bat.', [{ t: 'Połącz', ic: 'play', fn: () => C.hop() }, { t: 'Bez komputera' }]);
-    else toast('Znaleziono komputer. Połączysz się w Ustawieniach.');
-  } }), 2500);
-}
 const again = () => { if (root === kept[0] && !stack.length && !playing() && !layers.length) root.enter(); };
 const boot = () => {
 if (db.get('file') == null) C.importFile().then(() => (need() ? C.refreshManifests() : 0)).then(go, go);
@@ -702,7 +692,7 @@ else {
   C.importFile().then((ch) => { if (ch) C.refreshManifests().then(again); else setTimeout(() => C.refreshManifests(), 8000); });
 }
 };
-if (C.viaPC()) Promise.race([pull(), new Promise((ok) => setTimeout(ok, 3000))]).then(boot, boot); else if (location.protocol === 'https:' && C.lastPC()) startPC(boot); else boot();
+if (C.viaPC()) Promise.race([pull(), new Promise((ok) => setTimeout(ok, 3000))]).then(boot, boot); else if (location.protocol === 'https:' && (C.lastPC() || TV && !cfg.server && !db.get('nopc'))) startPC(boot); else boot();
 // strona podana przez program na komputerze, ale bez zapisanego (albo ze starym) adresem
 if (C.viaPC()) listen(-1);
 else if (location.protocol === 'http:') C.getText('/r/qr.svg', 4000).then((t) => { if (t.indexOf('<svg') !== 0) return; cfg.server = location.origin + '/s'; C.saveCfg(); listen(-1); if (root && root.enter && !stack.length && !layers.length) root.enter(); }, () => {});
