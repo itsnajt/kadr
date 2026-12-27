@@ -7,7 +7,7 @@ const { $, h, ic, clear, T, cfg, db, prog, mine, hms, toast } = C;
 // ---------- nawigacja ----------
 let root = null, stack = [], railOn = false, railI = 0;
 const top = () => stack[stack.length - 1] || root;
-const NAV = [['home', 'Start', Home], ['find', 'Szukaj', Search], ['film', 'Filmy', () => Browse('movie')], ['tv', 'Seriale', () => Browse('series')], ['star', 'Anime', () => Browse('anime')], ['list', 'Moja lista', Mine], ['set', 'Ustawienia', Settings], ['user', 'Profil', null]];
+const NAV = [['home', 'Start', Home], ['find', 'Szukaj', Search], ['film', 'Filmy', () => Browse('movie')], ['tv', 'Seriale', () => Browse('series')], ['star', 'Anime', () => Browse('anime')], ['list', 'Moja lista', Mine], ['set', 'Ustawienia', Settings], ['user', 'Profil', null], ['yt', 'YouTube', null, () => { toast('Otwieram YouTube…'); location.href = 'https://itsnajt.github.io/kadr/yt/index.html?back=' + encodeURIComponent(location.href.split(/[?#]/)[0]); }]];
 const kept = {};
 let navEls = [], curNav = 0;
 function buildRail() {
@@ -21,6 +21,7 @@ function buildRail() {
 function paintRail() { navEls[7].firstChild.textContent = C.P.cur.name; navEls.forEach((a, i) => { a.className = (i === curNav ? 'cur ' : '') + (railOn && i === railI ? 'f' : ''); }); }
 function rail(on) { railOn = on; if (on) railI = curNav; $('rail').className = on ? 'on' : ''; paintRail(); if (top()) top().focus(!on); }
 function openNav(i, quiet) {
+  if (NAV[i][3]) { if (railOn) rail(false); NAV[i][3](); return; }
   if (!NAV[i][2]) { if (railOn) rail(false); picker(); return; }
   while (stack.length) drop();
   if (root) { root.hide(); if (!root.keep) { $('view').removeChild(root.el); delete kept[curNav]; } }

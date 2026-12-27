@@ -38,6 +38,11 @@
   var debug = /[?&]debug=1(&|$)/.test(search);
   var perf = /[?&]n1trodebug=1(&|$)/.test(search);
   var uiMode = ((/[?&]mode=(full|memory|animation)(&|$)/.exec(search) || [])[1]) || 'full';
+  // Powrot do Kadru po wyjsciu z YouTube; tylko adres Kadru na GitHub Pages albo w sieci domowej
+  var back = '';
+  try { back = decodeURIComponent((/[?&]back=([^&]+)/.exec(search) || [])[1] || ''); } catch (e) {}
+  if (!/^(https:\/\/itsnajt\.github\.io\/kadr\/|http:\/\/(127\.0\.0\.1|localhost|10(\.\d{1,3}){3}|192\.168(\.\d{1,3}){2}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2})(:\d{1,5})?\/)(index\.html)?$/.test(back)) back = '';
+  if (/[?&]back=/.test(search)) try { history.replaceState(null, '', location.pathname); } catch (e) {}
   var liveVersion = null, versionWaiters = [];
   (function () {
     var done = false;
@@ -75,7 +80,7 @@
       '<meta id="app-viewport" name="viewport" content="width=1920, height=1080, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />' +
       '<style>yt-debug-watermark, [idomkey="lazy-debug-watermark"] { display: none !important; }</style>' +
       (strategy.noReferrer ? '<meta name="referrer" content="no-referrer">' : '') +
-      '<script>window.__N1TR0_CFG__=' + JSON.stringify({ debug: debug, version: liveVersion || VERSION, uiMode: uiMode, strategy: strategy, strategyName: strategyName }) + ';<\/script>' +
+      '<script>window.__N1TR0_CFG__=' + JSON.stringify({ debug: debug, version: liveVersion || VERSION, uiMode: uiMode, strategy: strategy, strategyName: strategyName, back: back }) + ';<\/script>' +
       '<script src="' + base + 'boot.js' + v + '"><\/script>';
     var tail =
       '<script src="' + base + 'userScript.js' + v + '"><\/script>' +
@@ -186,7 +191,7 @@
     setStatus('Brak dostępu do youtube.com (' + reason + ').<br>' +
       'Uruchom to z listy aplikacji (zainstalowane przez vidaa_sideload.py albo hisense://debug),<br>' +
       'a nie w przeglądarce telewizora. Sprawdź internet. OK = spróbuj ponownie.', true);
-    document.onkeydown = function (e) { if (e.keyCode === 13) { tries = 0; document.onkeydown = null; load(); } };
+    document.onkeydown = function (e) { if (e.keyCode === 13) { tries = 0; document.onkeydown = null; load(); } else if (back && (e.keyCode === 8 || e.keyCode === 27 || e.keyCode === 461)) location.replace(back); };
   }
   function load() {
     setStatus(tries ? statusEl.innerHTML : 'Wczytuję YouTube…');

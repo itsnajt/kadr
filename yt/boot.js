@@ -9,6 +9,7 @@
   var OWN_FILES = /\/(userScript\.js|boot\.js|n1tro_lite_perf\.js|index\.html|icon\.png|thumb\.png|manifest\.json)(\?|#|$)/;
   var RELAY_HOSTS = /^https:\/\/(([a-z0-9-]+\.)*youtube\.com|([a-z0-9-]+\.)*googlevideo\.com|([a-z0-9-]+\.)*googleapis\.com|accounts\.google\.com|([a-z0-9-]+\.)*youtube-nocookie\.com)(:\d+)?\//i;
   var cfg = w.__N1TR0_CFG__ || {};
+  if (cfg.back) { var toKadr = function () { w.location.replace(cfg.back); }; ['close', 'Hisense_Exit', 'Hisense_CloseApp'].forEach(function (n) { try { if (n === 'close' || typeof w[n] === 'function') w[n] = toKadr; } catch (e) {} }); }
   var menuCfg = {};
   try { menuCfg = JSON.parse(localStorage.getItem('ytaf-configuration') || '{}') || {}; } catch (e) {}
   var urlMode = (/[?&]mode=(full|memory|animation)(&|$)/.exec(w.location.search || '') || [])[1];
