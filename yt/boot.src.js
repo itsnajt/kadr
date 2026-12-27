@@ -12,10 +12,16 @@
   if (cfg.back) { var toKadr = function () { w.location.replace(cfg.back + '#kadr'); }; ['close', 'Hisense_Exit', 'Hisense_CloseApp'].forEach(function (n) { try { if (n === 'close' || typeof w[n] === 'function') w[n] = toKadr; } catch (e) {} }); }
   var menuCfg = {};
   try { menuCfg = JSON.parse(localStorage.getItem('ytaf-configuration') || '{}') || {}; } catch (e) {}
-  // Jednorazowo: wyglad jak w zwyklym YouTube. Reszte tego samego ustawia userScript.js (kadr-yt-look).
-  if (!localStorage.getItem('kadr-yt-look')) { menuCfg.n1troUiMode = 'full'; menuCfg.enableTrackingBlock = true; try { localStorage.setItem('ytaf-configuration', JSON.stringify(menuCfg)); } catch (e) {} }
+  // Jednorazowo: ustawienia sprawdzone przez autora na VIDAA. Podglady na liscie zajmuja dekoder, z ktorego korzysta film.
+  try {
+    if (localStorage.getItem('kadr-yt-tv') !== '1') {
+      menuCfg.n1troUiMode = 'animation'; menuCfg.forcePreviews = 'force_off'; menuCfg.enableTrackingBlock = false;
+      localStorage.setItem('ytaf-configuration', JSON.stringify(menuCfg));
+      localStorage.setItem('kadr-yt-look', '1'); localStorage.setItem('kadr-yt-tv', '1');
+    }
+  } catch (e) {}
   var urlMode = (/[?&]mode=(full|memory|animation)(&|$)/.exec(w.location.search || '') || [])[1];
-  cfg.uiMode = urlMode || (/^(full|memory|animation)$/.test(menuCfg.n1troUiMode || '') ? menuCfg.n1troUiMode : 'full');
+  cfg.uiMode = urlMode || (/^(full|memory|animation)$/.test(menuCfg.n1troUiMode || '') ? menuCfg.n1troUiMode : 'animation');
   var showInfo = !!(cfg.debug || menuCfg.n1troInfoBox);
   var strat = cfg.strategy || {};
   var stats = { apiOk: 0, apiFail: 0, last: '', errors: [], relay: 'startet', relayed: 0, fonts: 0 };
@@ -356,13 +362,44 @@
     this._fire('loadstart');
     if (showInfo && MEDIA_RE.test(this._u)) mediaStart(this);
     var formData = typeof FormData !== 'undefined' && body instanceof FormData;
-    if (RELAY_HOSTS.test(this._u) && this._async && !formData && !(strat.native && isApi(this._u))) this._sendRelay(body);
-    else this._sendNative(body);
+    this._ways = null; this._cred = null;
+    if (!RELAY_HOSTS.test(this._u) || !this._async || formData) this._sendNative(body);
+    else if (isApi(this._u)) { if (strat.native) this._sendNative(body); else this._sendRelay(body); }
+    else { this._grp = MEDIA_RE.test(this._u) ? 'v' : 'w'; this._ways = waysFor(this._grp, this.withCredentials); this._nextWay(); }
   };
   function stripKey(u) {
     if (!strat.stripKey || u.indexOf('/youtubei/') === -1) return u;
     return u.replace(/([?&])key=[^&#]*&?/, '$1').replace(/[?&](#|$)/, '$1');
   }
+  // Film i pliki odtwarzacza: telewizory przepuszczaja rozne drogi. Probujemy po kolei i zapamietujemy dzialajaca.
+  var WAY_KEY = 'kadr-yt-media', WAYS = { r: 'ramka', rc: 'ramka+ciasteczka', n: 'wprost', nc: 'wprost+ciasteczka' };
+  var wayOk = {}, med = { ok: 0, bytes: 0, log: [] };
+  try { wayOk = JSON.parse(localStorage.getItem(WAY_KEY) || '{}') || {}; } catch (e) { wayOk = {}; }
+  var waySure = {};
+  function waysFor(g, cred) {
+    var l = strat.native ? ['n', 'nc', 'r', 'rc'] : strat.noCred ? ['r', 'rc', 'n', 'nc'] : ['rc', 'r', 'nc', 'n'];
+    if (!cred) l = l.filter(function (k) { return k.length === 1; });
+    var good = cred ? wayOk[g] : (wayOk[g] || '').charAt(0);
+    if (l.indexOf(good) > 0) { l.splice(l.indexOf(good), 1); l.unshift(good); }
+    return waySure[g] ? l.slice(0, 1) : l;
+  }
+  FX.prototype._nextWay = function () {
+    var k = this._way = this._ways.shift();
+    this._cred = k.length > 1; this._rid = 0; this._native = null;
+    if (k.charAt(0) === 'r') this._sendRelay(this._body); else this._sendNative(this._body);
+  };
+  FX.prototype._wayFailed = function (why) { // true = idzie kolejna proba
+    if (!this._ways) return false;
+    if (this._grp === 'v' || /\/s\/player\//.test(this._u)) { med.log.push((this._grp === 'v' ? 'film ' : 'odtwarzacz ') + WAYS[this._way] + ': ' + why); if (med.log.length > 6) med.log.shift(); }
+    if (!this._ways.length || this._aborted) return false;
+    this._nextWay(); return true;
+  };
+  FX.prototype._wayGood = function (size) {
+    if (!this._ways) return;
+    var g = this._grp; waySure[g] = true;
+    if (g === 'v') { med.ok++; med.bytes += size; }
+    if (!wayOk[g] || (this.withCredentials ? wayOk[g] : wayOk[g].charAt(0)) !== this._way) { wayOk[g] = this._way; try { localStorage.setItem(WAY_KEY, JSON.stringify(wayOk)); } catch (e) {} }
+  };
   FX.prototype._sendRelay = function (body) {
     var id = ++relaySeq;
     this._rid = id;
@@ -370,7 +407,7 @@
     stats.relayed++;
     var transfer = null;
     relayPost({ n1r: 1, t: 'req', id: id, method: this._m, url: stripKey(this._u), h: this._h, b: body === undefined ? null : body,
-      rt: this.responseType, timeout: this.timeout || 0, wc: !!this.withCredentials && !(strat.noCred && isApi(this._u)) }, transfer);
+      rt: this.responseType, timeout: this.timeout || 0, wc: this._cred === null ? !!this.withCredentials && !(strat.noCred && isApi(this._u)) : this._cred }, transfer);
   };
   FX.prototype._sendNative = function (body) {
     var self = this, x = new NativeXHR();
@@ -379,7 +416,7 @@
     var rt = self.responseType;
     if (self._async && rt && rt !== 'json' && rt !== 'document') { try { x.responseType = rt; } catch (e) {} }
     if (self._async && self.timeout) x.timeout = self.timeout;
-    try { x.withCredentials = !!self.withCredentials && !(strat.noCred && isApi(self._u)); } catch (e) {}
+    try { x.withCredentials = self._cred === null ? !!self.withCredentials && !(strat.noCred && isApi(self._u)) : self._cred; } catch (e) {}
     for (var i = 0; i < self._h.length; i++) { try { nSetHeader.call(x, self._h[i][0], self._h[i][1]); } catch (e) {} }
     x.onreadystatechange = function () {
       if (self._aborted) return;
@@ -399,6 +436,7 @@
   FX.prototype._head = function (status, st, hd, url) {
     if (this._media && !this._media.th) this._media.th = Date.now();
     if (this._finished || this.readyState >= 2) return;
+    if (status >= 400 && this._ways && this._ways.length && !arguments[4]) return;
     if (this._rid && isApi(this._u) && this._retryable !== false && !arguments[4]) return;
     this.status = status; this.statusText = st || ''; this._rh = hd || ''; this.responseURL = url || this._u;
     this.readyState = 2; this._fire('readystatechange');
@@ -410,6 +448,8 @@
   };
   FX.prototype._done = function (status, st, hd, url, r) {
     if (this._finished || this._aborted) return;
+    if (this._ways) { if (status === 0 || status === 401 || status === 403) { if (this._wayFailed('HTTP ' + status)) return; } else if (status < 400) this._wayGood((r && (r.byteLength || r.length)) || 0); }
+    if (PLAYER_API.test(this._u)) notePlayer(status, r);
     if (this._media) mediaEnd(this, r ? (r.byteLength || r.length || 0) : 0, status >= 200 && status < 300, 'HTTP ' + status);
     if (this._rid && status === 403 && isApi(this._u) && !strat.stripKey && /[?&]key=/.test(this._u) && !this._retried) {
       strat.stripKey = true;
@@ -452,6 +492,7 @@
   };
   FX.prototype._fail = function (kind) {
     if (this._finished || this._aborted) return;
+    if (kind === 'error' && this.readyState < 2 && this._wayFailed('zablokowane')) return;
     if (this._media) mediaEnd(this, 0, false, kind === 'timeout' ? 'Zeitlimit' : 'Netzfehler');
     this._finished = true;
     this.status = 0; this.statusText = '';
@@ -600,7 +641,7 @@
     : (BUF_SEL === 'mittel' || BUF_SEL === 'gross') ? 47185920 : 0;
   var BUF_OLD = '36700160';
   var PLAYER_JS = /^https:\/\/www\.youtube\.com\/s\/player\/[^?#]*\/tv-player-ias\.js(\?|#|$)/;
-  var PATCH_PLAYER = true;
+  var PATCH_PLAYER = (true) && !(function () { try { return localStorage.getItem('kadr-yt-plain') === '1'; } catch (e) { return false; } })();
   stats.buf = BUF_BYTES ? 'wartet' : 'Standard 35 MB';
   stats.loudP = LOUD_OFF ? 'wartet' : '';
   var lastPatch = { buf: false, loud: false }, loudPatched = false;
@@ -1265,6 +1306,38 @@
           (stats.quotaT ? ', Speicher voll vor ' + ((now - stats.quotaT) / 1000).toFixed(0) + ' s' : '');
       }
     }, 500);
+  }
+  // Straznik: gdy film nie rusza, najpierw probuje raz ze zwyklym odtwarzaczem, potem pokazuje powod.
+  function played() { try { return localStorage.getItem('kadr-yt-gra') === '1'; } catch (e) { return true; } }
+  (function () {
+    var since = 0, lastT = -1, note = null, done = played();
+    function hide() { if (note && note.parentNode) note.parentNode.removeChild(note); note = null; }
+    function sup(t) { try { return w.MediaSource && w.MediaSource.isTypeSupported(t) ? 'tak' : 'nie'; } catch (e) { return '?'; } }
+    w.setInterval(function () {
+      if (!d.body || d.hidden || !/WEB_PAGE_TYPE_WATCH/.test(d.body.className)) { since = 0; lastT = -1; hide(); return; }
+      var vs = d.getElementsByTagName('video'), v = null, i;
+      for (i = 0; i < vs.length; i++) if (vs[i].currentSrc || vs[i].src) v = vs[i];
+      if (v && v.currentTime > 0.5 && v.currentTime !== lastT && lastT >= 0) { since = 0; hide(); lastT = v.currentTime; if (!done) { done = true; try { localStorage.setItem('kadr-yt-gra', '1'); } catch (e) {} } return; }
+      if (v) lastT = v.currentTime; else if (lastT < 0) lastT = 0;
+      if (v && v.paused && v.readyState >= 3) { since = 0; return; }
+      if (!since) { since = Date.now(); return; }
+      if (Date.now() - since < 18000) return;
+      if (!done && PATCH_PLAYER && cfg.home) { try { if (!localStorage.getItem('kadr-yt-plain')) { localStorage.setItem('kadr-yt-plain', '1'); w.location.replace(cfg.home + '?raz=1' + (cfg.back ? '&back=' + encodeURIComponent(cfg.back) : '')); return; } } catch (e) {} }
+      if (!note) { note = d.createElement('div'); note.id = 'kadr-diag'; note.style.cssText = 'position:fixed;left:3vh;bottom:3vh;z-index:2147483646;background:rgba(0,0,0,.88);color:#fff;font:2.3vh/1.45 Roboto,Arial,sans-serif;padding:2vh 2.6vh;white-space:pre-wrap;max-width:88vw;border-radius:1vh;pointer-events:none'; d.body.appendChild(note); }
+      note.textContent = 'Film nie rusza. Zrób zdjęcie tego napisu.\n' + (cfg.version || '?') + ' | listy: ' + (cfg.strategyName || '-') + ' | odtwarzacz: ' + (PATCH_PLAYER ? 'poprawiony ' + (stats.quotaP || 'niewczytany') : 'zwykły') +
+        '\nYouTube: ' + (med.play || 'brak odpowiedzi o filmie') + '\nPobrane kawałki: ' + med.ok + ' (' + Math.round(med.bytes / 1024) + ' KB)' + (med.log.length ? '\nNieudane: ' + med.log.slice(-4).join(' | ') : '') +
+        '\nWideo: ' + (v ? 'stan ' + v.readyState + '/' + v.networkState + (v.error ? ', błąd ' + v.error.code + ' ' + String(v.error.message || '').slice(0, 80) : '') : 'brak') +
+        ' | H.264 ' + sup('video/mp4; codecs="avc1.640028"') + ', VP9 ' + sup('video/webm; codecs="vp9"') + ', AV1 ' + sup('video/mp4; codecs="av01.0.08M.08"') +
+        (stats.errors.length ? '\n' + stats.errors.slice(-2).join('\n') : '');
+    }, 2000);
+  })();
+  function notePlayer(status, r) { // co YouTube odpowiedzial o filmie; potrzebne tylko, dopoki nic jeszcze nie zagralo
+    if (played() && status < 400) { med.play = ''; return; }
+    try {
+      var t = typeof r === 'string' ? r : w.TextDecoder && r instanceof ArrayBuffer ? new TextDecoder('utf-8').decode(new Uint8Array(r)) : '';
+      var i = t.indexOf('"playabilityStatus"'), m = i < 0 ? null : /"status"\s*:\s*"([A-Z_]+)"/.exec(t.slice(i, i + 400)), q = i < 0 ? null : /"reason"\s*:\s*"([^"]{1,120})"/.exec(t.slice(i, i + 1500));
+      med.play = 'HTTP ' + status + (m ? ' ' + m[1] : '') + (q ? ' ' + q[1] : '');
+    } catch (e) { med.play = 'HTTP ' + status; }
   }
   var started = Date.now(), box = null, boxTimer = null;
   function showBox() {
