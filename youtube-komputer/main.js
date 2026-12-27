@@ -10,12 +10,14 @@ let win = null;
 
 // Ten sam skrypt, ktory dostaje telewizor. Bez internetu albo przy bledzie zostaje ostatni zapisany, a na koncu ten z programu.
 const NEW = 'https://itsnajt.github.io/kadr/yt/userScript.js', okay = (t) => t.length > 100000 && t.includes('__YOUTUBE_PLATFORM__') && t.includes('kadrSettings');
+const ver = (t) => +(/kadr-wersja:(\d+)/.exec(t) || [])[1] || 0;
+const take = (t) => { if (okay(t) && ver(t) >= ver(script)) { script = t; return true; } return false; }; // nigdy nie cofamy sie do starszego
 async function refresh() {
   const f = path.join(app.getPath('userData'), 'skrypt.js');
-  try { const t = fs.readFileSync(f, 'utf8'); if (okay(t)) script = t; } catch (e) { /* jeszcze nie zapisany */ }
+  try { take(fs.readFileSync(f, 'utf8')); } catch (e) { /* jeszcze nie zapisany */ }
   try {
-    const r = await net.fetch(NEW, { cache: 'no-cache', credentials: 'omit', signal: AbortSignal.timeout(4000) }), t = r.ok ? await r.text() : '';
-    if (okay(t)) { script = t; fs.writeFileSync(f, t); }
+    const r = await net.fetch(NEW + '?t=' + Date.now(), { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(4000) }), t = r.ok ? await r.text() : '';
+    if (take(t)) fs.writeFileSync(f, t);
   } catch (e) { /* bez zmian */ }
 }
 
@@ -48,7 +50,7 @@ app.whenReady().then(async () => {
   c.on('before-input-event', (e, k) => {
     if (k.type !== 'keyDown') return;
     if (k.key === 'F11') { win.setFullScreen(!win.isFullScreen()); e.preventDefault(); }
-    if (k.key === 'F5') { if (yt(c.getURL())) c.reload(); else c.loadURL(START).catch(() => {}); e.preventDefault(); }
+    if (k.key === 'F5') { refresh().then(() => { if (!win) return; if (yt(c.getURL())) c.reload(); else c.loadURL(START).catch(() => {}); }); e.preventDefault(); }
   });
   c.on('render-process-gone', () => c.loadURL(START).catch(() => {}));
   win.on('closed', () => { win = null; });
