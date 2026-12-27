@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8"><title>Nowy wygląd: podgląd</title>
+<meta name="viewport" content="width=1280"><meta name="robots" content="noindex">
+<style>
+html,body{margin:0;height:100%;background:#0a0d13;color:#fff;font-family:Roboto,Arial,sans-serif;overflow:hidden}
+#inne{position:fixed;left:0;top:0;width:100%;height:100%;display:none;background:#0a0d13;z-index:3;text-align:center}
+#inne p{margin:38vh 10vw 0;font-size:28px;line-height:1.5}#inne iframe{width:100%;height:100%;border:0}
+#pilot{position:fixed;right:14px;bottom:14px;z-index:2147483000;display:none;grid-template-columns:repeat(4,76px);grid-gap:8px;opacity:.88}
+#pilot button{height:62px;border:0;border-radius:31px;background:#36425c;color:#fff;font-size:22px;touch-action:manipulation}
+@media (pointer:coarse){#pilot{display:grid}}
+</style></head>
+<body class="WEB_PAGE_TYPE_BROWSE"><ytlr-app></ytlr-app><div id="inne"></div>
+<div id="pilot"><button data-k="27">Wróć</button><button data-k="38">▲</button><button data-k="13">OK</button><button data-k="48">0</button><button data-k="37">◀</button><button data-k="40">▼</button><button data-k="39">▶</button></div>
+<script>
+/* Podglad wygladu bez polaczenia z YouTube na telewizor. Ustawienia zyja tylko w pamieci tej karty. */
+(function(){
+var m={'ytaf-configuration':JSON.stringify({kadrLook:true,shortcut_key_0:'yt_settings'}),'kadr-yt-0':'1','kadr-yt-look':'1','kadr-yt-thumb':'1'};
+var st={getItem:function(k){return k in m?m[k]:null},setItem:function(k,v){m[k]=String(v)},removeItem:function(k){delete m[k]},clear:function(){m={}},key:function(i){return Object.keys(m)[i]||null}};
+Object.defineProperty(st,'length',{get:function(){return Object.keys(m).length}});
+try{Object.defineProperty(window,'localStorage',{configurable:true,value:st})}catch(e){}
+var F=[['aqz-KE-bpKQ','Big Buck Bunny'],['eRsGyueVLvQ','Sintel'],['R6MlUcmOul8','Tears of Steel'],['WhWc3b3KhnY','Spring'],['Y-rmzh0PI3c','Cosmos Laundromat'],['_cMxraX_5RE','Sprite Fright'],['UXqq0ZvbOnk','Charge'],['PVGeM40dABA','Coffee Run'],['mN0zPOpADL4','Agent 327: Operation Barbershop'],['TLkA0RELQ1g','Elephants Dream'],['SkVqJ1SGeL0','Caminandes 3: Llamigos'],['pKmSdY56VtY','HERO']];
+function run(t){return{runs:[{text:t}]}}
+function tile(f){return{tileRenderer:{contentId:f[0],contentType:'TILE_CONTENT_TYPE_VIDEO',header:{tileHeaderRenderer:{thumbnail:{thumbnails:[{url:'https://i.ytimg.com/vi/'+f[0]+'/hqdefault.jpg'}]},thumbnailOverlays:[]}},metadata:{tileMetadataRenderer:{title:{simpleText:f[1]},lines:[{lineRenderer:{items:[{lineItemRenderer:{text:run('Blender Studio')}}]}}]}},onSelectCommand:{watchEndpoint:{videoId:f[0]}}}}}
+function shelf(t,a){return{shelfRenderer:{headerRenderer:{shelfHeaderRenderer:{title:{simpleText:t}}},content:{horizontalListRenderer:{items:a.map(tile)}}}}}
+function strona(id,t){return JSON.stringify({responseContext:{p:1},contents:{tvBrowseRenderer:{content:{tvSurfaceContentRenderer:{targetId:'browse-feed'+id,content:{sectionListRenderer:{contents:[shelf(t,F),shelf('Animacje',F.slice(3).concat(F.slice(0,3))),shelf('Krótkie',F.slice(7))]}}}}}}})}
+var G=[['Szukaj',{searchEndpoint:{query:''}}],['Główna',{browseEndpoint:{browseId:'FEtopics'}}],['Shorts',{reelWatchEndpoint:{}}],['Subskrypcje',{browseEndpoint:{browseId:'FEsubscriptions'}}],['Biblioteka',{browseEndpoint:{browseId:'FElibrary'}}],['Muzyka',{browseEndpoint:{browseId:'FEtopics_music'}}],['Filmy',{browseEndpoint:{browseId:'FEtopics_movies'}}],['Na żywo',{browseEndpoint:{browseId:'FEtopics_live'}}],['Gry',{browseEndpoint:{browseId:'FEtopics_gaming'}}],['Ustawienia',{applicationSettingsEndpoint:{hack:true}}]];
+var box=document.getElementById('inne'),stan=[];
+function idz(c,h,html){stan.push([document.body.className,location.hash]);document.body.className=c;history.replaceState(null,'',location.pathname+h);box.innerHTML=html;box.style.display=html?'block':'none'}
+function wroc(){var s=stan.pop();if(!s)return;document.body.className=s[0];history.replaceState(null,'',location.pathname+(s[1]||'#/'));box.innerHTML='';box.style.display='none'}
+function info(t){return'<p>'+t+'<br>To tylko podgląd wyglądu, bez prawdziwego YouTube.<br>Naciśnij Wróć albo Esc.</p>'}
+function cmd(c){
+  if(c.watchEndpoint)idz('WEB_PAGE_TYPE_WATCH','#/watch?v='+c.watchEndpoint.videoId,'<iframe allow="autoplay; encrypted-media; fullscreen" allowfullscreen src="https://www.youtube-nocookie.com/embed/'+encodeURIComponent(c.watchEndpoint.videoId)+'?playsinline=1&rel=0"></iframe>');
+  else if(c.browseEndpoint){var b=c.browseEndpoint.browseId;if(b==='FEtopics'){stan=[];box.style.display='none';document.body.className='WEB_PAGE_TYPE_BROWSE';history.replaceState(null,'',location.pathname+'#/');setTimeout(function(){JSON.parse(strona(b,'Polecane'))},80)}
+    else if(/^FEtopics_/.test(b)){idz('WEB_PAGE_TYPE_BROWSE','#/browse?c='+b,'');setTimeout(function(){JSON.parse(strona(b,'Polecane w tym dziale'))},250)}else idz('WEB_PAGE_TYPE_SETTINGS','#/inne',info('Ten dział wymaga konta YouTube.'))}
+  else idz('WEB_PAGE_TYPE_SETTINGS','#/inne',info('Tu otworzy się prawdziwy YouTube.'));
+}
+function K(){}K.instance={resolveCommand:cmd};window._yttv={xx:K};window.close=function(){};
+function klawisz(t,k){(document.activeElement&&document.activeElement.tagName!=='IFRAME'?document.activeElement:document.body).dispatchEvent(new KeyboardEvent(t,{keyCode:k,which:k,key:k===48?'0':'',bubbles:true,cancelable:true}))}
+[].forEach.call(document.querySelectorAll('#pilot button'),function(b){var k=+b.getAttribute('data-k');b.addEventListener('pointerdown',function(e){e.preventDefault();klawisz('keydown',k)});b.addEventListener('pointerup',function(e){e.preventDefault();klawisz('keyup',k)});b.addEventListener('click',function(e){e.stopPropagation()})});
+document.addEventListener('keydown',function(e){if(e.keyCode===27)wroc()});
+window.START=function(){JSON.parse(JSON.stringify({responseContext:{p:1},items:[{guideSectionRenderer:{items:G.map(function(g){return{guideEntryRenderer:{formattedTitle:{simpleText:g[0]},navigationEndpoint:g[1]}}})}}]}));JSON.parse(strona('FEtopics','Polecane'))};
+})();
+</script>
+<script src="../userScript.js"></script><script>history.replaceState(null,'',location.pathname+'#/');setTimeout(START,300)</script>
+</body></html>
