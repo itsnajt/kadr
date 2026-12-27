@@ -1,21 +1,24 @@
 /* ---- wyglad prawdziwego YouTube (wszystko pod html.kadr-nowy) ----
    Uwaga: klasa zylon-focus jest na calej sciezce zaznaczenia, wiec regula moze dotyczyc tylko samego przycisku lub kafelka. */
-N #container,N .RAE3Re .AmQJbe,N .ZghAqf,N .app-quality-root .DnwJH,N .geClSe,N .hsdF6b,N .k82tDb,N .p0DeOc,N .qRdzpd.stQChb .TYE3Ed,N .tVp1L,N ytlr-surface-page{background-color:#0a0d13!important}
-N .p0DeOc,N ytlr-surface-page{background-image:none!important}
-N .ytLrAnimatedOverlayContainer,N .ytLrGuideResponseMask{background-color:#0f1420!important}
+/* tlo tylko poza filmem: na stronie filmu te warstwy leza nad obrazem i musza zostac przezroczyste */
+N body:not(.WEB_PAGE_TYPE_WATCH):not(.WEB_PAGE_TYPE_SHORTS),N body:not(.WEB_PAGE_TYPE_WATCH):not(.WEB_PAGE_TYPE_SHORTS) #container,N body:not(.WEB_PAGE_TYPE_WATCH):not(.WEB_PAGE_TYPE_SHORTS) ytlr-app{background-color:#0a0d13!important}
+N ytlr-overlay-panel-renderer>div,N yt-overlay-toast-renderer{background-color:#1b2232!important}
+N ytlr-overlay-panel-renderer>div>div,N ytlr-overlay-panel-renderer ytlr-overlay-panel-item-list-renderer{background-color:transparent!important;background-image:none!important}
+N ytlr-ghost-box{background-color:#1b2232!important}
+N .ytLrGuideResponseMask{background-color:#0f1420!important}
 N .ytLrGuideResponseGradient{display:none}
 N ytlr-player-focus-ring{border:.26rem solid #fff!important}
-N yt-formatted-string,N ytlr-button,N ytlr-search-text-box,N ytlr-progress-bar{font-family:KadrF,Roboto,Noto Sans,Arial,sans-serif!important}
+N yt-formatted-string,N yt-core-attributed-string,N ytlr-button,N ytlr-search-text-box,N ytlr-progress-bar{font-family:KadrF,Roboto,Noto Sans,Arial,sans-serif!important}
 /* miniatury */
 N ytlr-tile-header-renderer,N ytlr-tile-renderer ytlr-thumbnail-details,N yt-lockup-view-model thumbnail,N yt-lockup-view-model yt-composite-image-view-model{border-radius:1.05rem!important}
 N ytlr-tile-header-renderer::after,N yt-lockup-view-model thumbnail::after,N yt-lockup-view-model yt-composite-image-view-model::after{border-radius:1.25rem!important}
 N ytlr-tile-renderer{background:transparent!important}
 N ytlr-tile-renderer ytlr-tile-metadata-renderer,N ytlr-tile-metadata-renderer>div{background:transparent!important}
-N ytlr-tile-renderer ytlr-tile-metadata-renderer yt-formatted-string{color:#a9b2c3!important}
+N ytlr-tile-renderer ytlr-tile-metadata-renderer yt-formatted-string,N yt-lockup-view-model yt-metadata-row yt-core-attributed-string,N yt-lockup-view-model yt-metadata-row{color:#a9b2c3!important}
 N ytlr-tile-renderer ytlr-tile-metadata-renderer yt-formatted-string:first-of-type{color:#e3e8f2!important}
 /* ramke zaznaczenia YouTube rysuje w ::after, wiec tylko ja barwimy */
 N ytlr-tile-renderer.zylon-focus ytlr-tile-header-renderer::after,N yt-lockup-view-model.zylon-focus thumbnail::after,N yt-lockup-view-model.zylon-focus yt-composite-image-view-model::after{border-color:#fff!important}
-N ytlr-tile-renderer.zylon-focus ytlr-tile-metadata-renderer yt-formatted-string{color:#fff!important}
+N ytlr-tile-renderer.zylon-focus ytlr-tile-metadata-renderer yt-formatted-string,N yt-lockup-view-model.zylon-focus yt-core-attributed-string{color:#fff!important}
 N ytlr-shelf-header-layout yt-formatted-string{color:#fff!important;font-weight:600!important}
 /* przyciski */
 N ytlr-button-renderer yt-button-container,N ytlr-button yt-button-container{border-radius:2.4rem!important}
@@ -24,8 +27,10 @@ N .ltewod.BZ345e,N yt-button-container.zylon-focus,N ytlr-button-renderer.zylon-
 N .ltewod.BZ345e yt-formatted-string,N .ltewod.BZ345e yt-icon,N yt-button-container.zylon-focus yt-formatted-string,N yt-button-container.zylon-focus yt-icon,N ytlr-button-renderer.zylon-focus yt-formatted-string,N ytlr-button-renderer.zylon-focus yt-icon,N ytlr-button.zylon-focus yt-formatted-string,N ytlr-button.zylon-focus yt-icon{color:#0a0d13!important}
 N ytlr-button.zylon-focus svg,N ytlr-button.zylon-focus svg *,N yt-button-container.zylon-focus svg,N yt-button-container.zylon-focus svg *{fill:#0a0d13!important}
 N ytlr-button{border-radius:2.4rem!important}
+N yt-icon-button.zylon-focus{background-color:#fff!important;border-radius:2.4rem!important}
+N yt-icon-button.zylon-focus yt-icon,N yt-button-container.zylon-focus yt-core-attributed-string,N ytlr-button-renderer.zylon-focus yt-core-attributed-string,N ytlr-button.zylon-focus yt-core-attributed-string{color:#0a0d13!important}
 /* odtwarzacz */
-N .ytLrWatchDefaultShadow,N .ytLrWatchDefault2025Shadow,N [idomkey=shadow]{background:linear-gradient(0deg,rgba(10,13,19,.94) 0,rgba(10,13,19,.62) 34%,rgba(10,13,19,0) 62%)!important}
+N .ytLrWatchDefaultShadow,N .ytLrWatchDefault2025Shadow,N ytlr-watch-default [idomkey=shadow]{background:linear-gradient(0deg,rgba(10,13,19,.94) 0,rgba(10,13,19,.62) 34%,rgba(10,13,19,0) 62%)!important}
 N ytlr-video-title-tray yt-formatted-string,N ytlr-watch-metadata yt-formatted-string{background:none!important}
 N ytlr-video-title-tray [idomkey=title-text],N ytlr-watch-metadata [idomkey=title-text]{font-weight:700!important;letter-spacing:-.01em}
 N .ytLrProgressBarSliderBase,N .ytLrProgressBarSlider{border-radius:.5rem!important}
@@ -39,8 +44,8 @@ N ytlr-guide-entry-renderer>div>div{border-radius:1.5rem!important}
 N ytlr-guide-entry-renderer.zylon-focus>div>div{background-color:#fff!important}
 N ytlr-guide-entry-renderer.zylon-focus,N ytlr-guide-entry-renderer.zylon-focus *{color:#0a0d13!important}
 N ytlr-guide-entry-renderer.zylon-focus svg,N ytlr-guide-entry-renderer.zylon-focus svg *{fill:#0a0d13!important}
-N ytlr-overlay-panel-renderer,N ytlr-engagement-panel-section-list-renderer,N ytlr-structured-description-content-renderer{background-color:#1b2232!important}
-N ytlr-overlay-panel-renderer{border-radius:1.5rem!important}
+N ytlr-engagement-panel-section-list-renderer,N ytlr-structured-description-content-renderer{background-color:#1b2232!important}
+N ytlr-overlay-panel-renderer>div{border-radius:1.5rem!important}
 N ytlr-compact-link-renderer,N ytlr-toggle-item,N ytlr-setting-action-renderer,N ytlr-setting-boolean-renderer{border-radius:1rem!important}
 N ytlr-compact-link-renderer.zylon-focus{background-color:#fff!important}
 N ytlr-compact-link-renderer.zylon-focus yt-formatted-string,N ytlr-compact-link-renderer.zylon-focus yt-icon{color:#0a0d13!important}
