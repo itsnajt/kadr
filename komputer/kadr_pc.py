@@ -5,7 +5,7 @@ import array, base64, bisect, collections, glob, hashlib, http.client, json, mat
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = (2026, 12, 27, 5)  # wieksza liczba = program zaktualizuje sie sam
+VERSION = (2026, 12, 27, 6)  # wieksza liczba = program zaktualizuje sie sam
 SITE = os.environ.get("KADR_SITE", "https://itsnajt.github.io/kadr/")
 PORT = int(os.environ.get("KADR_PORT", 8080))
 STREMIO = ("127.0.0.1", int(os.environ.get("STREMIO_PORT", 11470)))
@@ -335,6 +335,79 @@ def find_stremio():
         if p and os.path.isfile(p):
             return os.path.realpath(p)  # Stremio szuka plikow obok wlasnego exe, wiec nie przez skrot
     return None
+
+
+# Filmy wlaczone w samej aplikacji Stremio nie ida przez ten program. W jej pliku server.js liczba osob,
+# ktorym wysyla kawalki, to "uploads" albo 5. Zmieniamy to 5 na 0. Obok zostaje kopia oryginalu.
+UP_RE = re.compile(rb"(!1\s*===\s*(\w+)\.uploads\s*\|\|\s*0\s*===\s*\2\.uploads\s*\?\s*0\s*:\s*)(\+\s*\2\.uploads\s*\|\|\s*5)")
+UP_NEW = b"0/*kadr*/"
+
+
+def server_files():
+    """Wszystkie server.js: obok znalezionych programow i obok tych, ktore teraz dzialaja."""
+    dirs = [os.path.dirname(p) for p in (find_stremio(), os.environ.get("KADR_TEST_SERVER")) if p]
+    la = os.environ.get("LOCALAPPDATA")
+    if la:
+        dirs += [os.path.join(la, "Programs", *x) for x in (("LNV", "Stremio-4"), ("Stremio",), ("StremioService",))]
+    if os.name == "nt":
+        ps = "Get-Process stremio* -ErrorAction SilentlyContinue | ForEach-Object { $_.Path }"
+        try:
+            t = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=20).stdout
+            dirs += [os.path.dirname(x.strip()) for x in t.splitlines() if x.strip()]
+        except (OSError, subprocess.SubprocessError):
+            pass
+    out = []
+    for d in dirs:
+        f = os.path.realpath(os.path.join(d, "server.js"))
+        if os.path.isfile(f) and f not in out:
+            out.append(f)
+    return out
+
+
+def block_upload(on, quiet=False):
+    """Wlacza albo cofa blokade. Zwraca True, gdy cos sie zmienilo i Stremio trzeba uruchomic od nowa."""
+    files, changed, say = server_files(), False, (lambda m: None) if quiet else print
+    if not files:
+        say("Nie znalazlem pliku server.js. Czy Stremio jest zainstalowane?")
+    for f in files:
+        p, old = Path(f), Path(f + ".kadr-oryginal")
+        try:
+            b = p.read_bytes()
+            if on:
+                if UP_NEW in b:
+                    say(f"Juz zablokowane: {f}")
+                    continue
+                new, n = UP_RE.subn(lambda m: m[1] + UP_NEW, b)
+                if n != 1:
+                    say(f"Ta wersja Stremio jest inna, nic nie zmieniam: {f}")
+                    continue
+                old.write_bytes(b)
+                put(p, new)
+                say(f"Zablokowane: {f}")
+            else:
+                if UP_NEW not in b or not old.is_file():
+                    continue
+                put(p, old.read_bytes())
+                old.unlink()
+                say(f"Przywrocono oryginal: {f}")
+            changed = True
+        except OSError as e:
+            say(f"Brak dostepu do {f}: {e}")
+    return changed
+
+
+def upload_state():
+    s = [UP_NEW in Path(f).read_bytes() for f in server_files()]
+    return "TAK" if s and all(s) else "CZESCIOWO" if any(s) else "NIE"
+
+
+def restart_stremio():
+    if os.name != "nt":
+        return
+    for n in ("stremio-service.exe", "stremio-runtime.exe"):
+        subprocess.run(["taskkill", "/F", "/IM", n], capture_output=True)
+    time.sleep(2)
+    start_stremio()
 
 
 def install_stremio():
@@ -1113,6 +1186,7 @@ def menu(srv):
   5  Aktualizuj sam: {yn(conf().get('auto', True))}
   6  Wlaczaj razem z Windowsem: {yn(autostart())}
   7  Otworz Kadr na tym komputerze
+  8  Blokuj wysylanie filmow takze w aplikacji Stremio: {upload_state()}
   0  Zakoncz
 """, flush=True)
         try:
@@ -1138,9 +1212,17 @@ def menu(srv):
                 print("To dziala tylko w Windowsie.")
         elif k == "7":
             webbrowser.open(f"http://localhost:{PORT}/")
+        elif k == "8":
+            on = upload_state() != "TAK"
+            print("Zmienie jedno ustawienie w pliku server.js programu Stremio. Kopia oryginalu zostanie obok." if on else "Przywroce oryginalny plik, Stremio znow bedzie wysylac.")
+            if input("Stremio uruchomi sie od nowa, wiec film sie przerwie. Kontynuowac? [t/n]: ").strip().lower() in ("t", "tak", "y"):
+                if block_upload(on):
+                    restart_stremio()
+                    print("Gotowe. Jesli masz otwarte okno Stremio, zamknij je calkiem i wlacz jeszcze raz.")
+                conf(noup=on)
         elif k == "0":
             return
-        if k in ("1", "2", "3", "4"):
+        if k in ("1", "2", "3", "4", "8"):
             input("\nEnter wraca do menu. ")
 
 
@@ -1161,6 +1243,9 @@ def main():
             if i == 9:
                 sys.exit(f"Port {PORT} jest zajety. Kadr juz dziala w innym oknie albo zajmuje go inny program.")
             time.sleep(.5)
+    if conf().get("noup") and block_upload(True, quiet=True):
+        note("Stremio sie zaktualizowalo, blokada wysylania wlaczona ponownie.")
+        restart_stremio()
     if not stremio_ok():
         start_stremio()
     repair_ffmpeg()
