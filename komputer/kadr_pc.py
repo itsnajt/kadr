@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Kadr na komputerze: udostepnia strone w sieci domowej i laczy ja ze Stremio.
 Tylko biblioteka standardowa. Uruchom: python kadr_pc.py  (Ctrl+C konczy)"""
-import array, base64, glob, hashlib, http.client, json, math, operator, os, re, secrets, shutil, socket, struct, subprocess, sys, threading, time, urllib.parse, urllib.request, webbrowser
+import array, base64, glob, hashlib, http.client, json, math, operator, os, queue, re, secrets, shutil, socket, struct, subprocess, sys, threading, time, urllib.parse, urllib.request, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = (2026, 12, 27, 1)  # wieksza liczba = program zaktualizuje sie sam
+VERSION = (2026, 12, 27, 2)  # wieksza liczba = program zaktualizuje sie sam
 SITE = os.environ.get("KADR_SITE", "https://itsnajt.github.io/kadr/")
 PORT = int(os.environ.get("KADR_PORT", 8080))
 STREMIO = ("127.0.0.1", int(os.environ.get("STREMIO_PORT", 11470)))
@@ -252,7 +252,7 @@ def upgrade(ask=False):
             KEEP.write_text(CODE)
         except OSError:
             pass
-        sys.stdout.flush()
+        time.sleep(.3)
         os._exit(RESTART)
     finally:
         UPD.release()
@@ -445,8 +445,23 @@ def start_stremio():
     print(f"Stremio nie wystartowalo w 30 s. Uruchom recznie: {p}")
 
 
+LOG = queue.Queue(500)
+
+
 def note(msg):
-    print(time.strftime("%H:%M:%S  ") + msg, flush=True)
+    # Klikniecie w okno Windowsa wstrzymuje wypisywanie. Pisze osobny watek, zeby film wtedy nie stawal.
+    try:
+        LOG.put_nowait(time.strftime("%H:%M:%S  ") + msg)
+    except queue.Full:
+        pass
+
+
+def writer():
+    while True:
+        print(LOG.get(), flush=True)
+
+
+threading.Thread(target=writer, daemon=True).start()
 
 
 def call(method, path, body=None, headers=None, timeout=30, limit=300000):
@@ -517,7 +532,7 @@ def sget(path, timeout=120):
 
 
 def allow_two():
-    """Stremio domyslnie zamienia jeden plik naraz, a tu potrzebne sa dwa i napisy."""
+    """Stremio domyslnie obsluguje jedna konwersje naraz, a dzwiek i napisy z pliku to juz dwie i wylaczaja sie nawzajem."""
     if json.loads(sget("/settings", 10)).get("values", {}).get("transcodeConcurrency", 1) >= 4:
         return
     c = http.client.HTTPConnection(*STREMIO, timeout=10)
@@ -705,6 +720,11 @@ def watch():
     while True:
         ok = stremio_ok()
         if ok != was:
+            if ok:
+                try:
+                    allow_two()
+                except (OSError, ValueError, http.client.HTTPException):
+                    pass
             note("Stremio: polaczone." if ok else "Stremio: nie dziala. Wlacz Stremio (stremio.com), polacze sie samo.")
             was = ok
         time.sleep(5)

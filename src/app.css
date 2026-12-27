@@ -190,3 +190,5 @@ svg{display:block;width:1em;height:1em;fill:none;stroke:currentColor;stroke-widt
 .st.run .bar{opacity:1}.st.run .bar i{animation:rn 2s linear forwards}
 @keyframes rn{to{transform:none}}
 .st .hl.sm{position:absolute;left:0;width:100%;bottom:14rem}
+.ld{position:absolute;left:0;top:50%;width:100%;margin-top:9rem;text-align:center;font-size:2.8rem;line-height:1.5;white-space:pre-line;color:#d6d6dc;text-shadow:0 0 .8rem #000;display:none}
+.wait .ld{display:block}

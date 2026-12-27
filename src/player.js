@@ -24,7 +24,7 @@ export function play(o) {
   ti.textContent = o.it.name; ps.textContent = o.ep ? `${o.ep.season ? 'S' + o.ep.season + ' ' : ''}O${o.ep.episode} · ${o.ep.name}` : o.it.rel;
   x.next = h('div', 'next', h('small', '', 'Następny odcinek'), h('b', 'cl2', nx ? `${nx.episode}. ${nx.name}` : ''), (x.nb = new Btns([{ t: 'Włącz', ic: 'play', fn: () => goNext() }, { t: 'Nie teraz', fn: () => { x.nono = true; hideNext(); } }])).el);
   x.pui = h('div', 'pui', ti, ps, bar, h('div', 'tm', cur, dur), x.btns.el);
-  [v, subs, h('div', 'spin'), h('div', 'big', ic('pause')), x.pui, x.next].forEach((e) => root.appendChild(e));
+  [v, subs, h('div', 'spin'), x.ld = h('div', 'ld'), h('div', 'big', ic('pause')), x.pui, x.next].forEach((e) => root.appendChild(e));
   root.style.display = 'block'; x.cls = { wait: true }; cls();
   subs.style.fontSize = 5 * cfg.size + 'rem';
   bar.addEventListener('click', (e) => { const r = bar.getBoundingClientRect(); seekTo((e.clientX - r.left) / r.width * len()); });
@@ -40,7 +40,7 @@ export function play(o) {
   on('play', () => { flag('paused', false); label(); });
   on('ended', () => { save(true); if (x.nx && cfg.autoNext && !x.nono) goNext(); else stop(); });
   on('error', () => { if (v.getAttribute('src')) fail(v.error && v.error.code); });
-  x.t1 = setInterval(tick, 500); x.t2 = setInterval(save, 10000);
+  x.t1 = setInterval(tick, 500); x.t2 = setInterval(save, 10000); x.t4 = setInterval(why, 2000);
   load(o.src, o.pos); findSubs(); wake(); restoreMix();
 }
 
@@ -114,6 +114,25 @@ let libP;
 function lib() {
   return libP || (libP = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'hls.min.js'; s.onload = () => ok(window.Hls); s.onerror = () => { libP = null; no(); }; document.head.appendChild(s); }));
 }
+// pod kolkiem: na co czekamy (stan torrenta podaje Stremio)
+const kbs = (b) => (b > 1e6 ? (b / 1e6).toFixed(1).replace('.', ',') + ' MB/s' : Math.round(b / 1e3) + ' KB/s');
+function why() {
+  const x = X; if (!x) return;
+  if (!x.cls.wait || x.failing) { x.ws = 0; if (x.ld.textContent) x.ld.textContent = ''; return; }
+  if (!x.ws) { x.ws = Date.now(); return; }
+  if (x.asking) return;
+  const t = (Date.now() - x.ws) / 1000, say = (m) => { if (X === x && x.cls.wait) x.ld.textContent = m; };
+  const l = [x.o.src].concat(mixed() ? [x.mix.src] : []).map((s) => s.s.infoHash).filter(Boolean);
+  const conv = mixed() ? 'Komputer łączy oba pliki' : x.trans ? 'Komputer zamienia film' : 'Wczytuję film';
+  if (!l.length || !cfg.server) { say(t > 20 ? 'Źródło odpowiada bardzo wolno. Możesz wybrać inne.' : conv + '…'); return; }
+  x.asking = true;
+  Promise.all(l.map((q) => C.getJSON(`${cfg.server.replace(/\/+$/, '')}/${q.toLowerCase()}/stats.json`, 6000, true))).then((a) => {
+    x.asking = false;
+    const w = a.map((q) => q || {}).sort((p, q) => (p.downloadSpeed || 0) - (q.downloadSpeed || 0))[0], n = w.peers || 0, v = w.downloadSpeed || 0;
+    say(!n ? (t > 25 ? 'Nikt teraz nie udostępnia tego pliku. Wróć i wybierz inne źródło.' : 'Szukam osób, które udostępniają ten plik…')
+      : `${v < 5e3 && t > 15 ? 'Prawie nic nie przychodzi' : conv} · ${kbs(v)} · połączeń: ${n}` + (t > 30 && v < 3e5 ? '\nTo źródło jest za wolne, spróbuj innego.' : ''));
+  }, () => { x.asking = false; say('Komputer nie odpowiada. Sprawdź okno Kadr.bat.'); });
+}
 const ERR = { 0: 'Źródło nie odpowiada. Przy torrencie zwykle znaczy to, że nikt go teraz nie udostępnia albo Stremio na komputerze nie działa.', 2: 'Połączenie ze źródłem zostało przerwane.', 3: 'Telewizor nie radzi sobie z tym plikiem (kodek wideo lub dźwięku).', 4: 'Telewizor nie obsługuje tego formatu albo link już nie działa.' };
 function fail(code) {
   const x = X; if (!x || x.failing) return;
@@ -134,7 +153,7 @@ function fail(code) {
 export function stop(quiet) {
   const x = X; if (!x) return;
   if (!quiet || x.good) save();
-  clearInterval(x.t1); clearInterval(x.t2); clearInterval(x.t3); [x.wt, x.dead, x.hid, x.st, x.mt].forEach(clearTimeout);
+  clearInterval(x.t1); clearInterval(x.t2); clearInterval(x.t3); clearInterval(x.t4); [x.wt, x.dead, x.hid, x.st, x.mt].forEach(clearTimeout);
   unload(); X = null; clear(x.root); x.root.style.display = 'none'; x.root.onmousemove = null;
   if (!quiet) x.o.end();
 }
