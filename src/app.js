@@ -8,7 +8,12 @@ const { $, h, ic, clear, T, cfg, db, prog, mine, hms, toast } = C;
 let root = null, stack = [], railOn = false, railI = 0;
 const top = () => stack[stack.length - 1] || root;
 const NAV = [['home', 'Start', Home], ['find', 'Szukaj', Search], ['film', 'Filmy', () => Browse('movie')], ['tv', 'Seriale', () => Browse('series')], ['star', 'Anime', () => Browse('anime')], ['list', 'Moja lista', Mine], ['set', 'Ustawienia', Settings], ['user', 'Profil', null], ['yt', 'YouTube', null, openYT]];
-function openYT() { toast('Otwieram YouTube…'); location.href = 'https://itsnajt.github.io/kadr/yt/index.html?back=' + encodeURIComponent(location.href.split(/[?#]/)[0]); }
+// Telewizor to wszystko, co nie jest wyraznie komputerem ani telefonem: VIDAA roznie sie przedstawia
+const onTV = TV || Object.keys(window).some((k) => /^(Hisense_|vidaa)/i.test(k)) || !/Windows|Macintosh|CrOS|iPhone|iPad|Android|x86_64|i686/i.test(navigator.userAgent);
+function openYT() {
+  if (!onTV) { window.open('https://www.youtube.com/', '_blank'); return; } // wersja z telewizora nie dziala w zwyklej przegladarce
+  toast('Otwieram YouTube…'); location.href = 'https://itsnajt.github.io/kadr/yt/index.html?back=' + encodeURIComponent(location.href.split(/[?#]/)[0]);
+}
 const kept = {};
 let navEls = [], curNav = 0;
 function buildRail() {
@@ -708,7 +713,7 @@ function startYT(next) {
   const yt = 'https://itsnajt.github.io/kadr/yt/', warm = (u, f) => { const x = new XMLHttpRequest(); x.open('GET', yt + u); if (f) x.onload = () => f(x.responseText.trim()); x.send(); }, pc = h('link');
   pc.rel = 'preconnect'; pc.href = 'https://www.youtube.com'; document.head.appendChild(pc);
   warm('index.html'); warm('version.txt', (v) => { if (/^[\w.-]{1,20}$/.test(v)) ['boot.js', 'userScript.js'].forEach((n) => warm(n + '?v=' + v)); });
-  end = Date.now() + 5000; el.className = 'st yt run';
+  end = Date.now() + 3000; el.className = 'st yt run';
   const step = () => { const n = Math.ceil((end - Date.now()) / 1000); if (n > 0) d.textContent = 'Włączy się za ' + n + ' s'; else start(); };
   step(); timer = setInterval(step, 200);
 }
@@ -723,7 +728,6 @@ else {
 const main = () => {
 if (C.viaPC()) Promise.race([pull(), new Promise((ok) => setTimeout(ok, 3000))]).then(boot, boot); else if (location.protocol === 'https:' && (C.lastPC() || TV && !cfg.server && !db.get('nopc'))) startPC(boot); else boot();
 };
-const onTV = TV || Object.keys(window).some((k) => /^(Hisense_|vidaa)/i.test(k)); // na komputerze YouTube w tej postaci nie dziala
 if (onTV && !direct) startYT(main); else main();
 // strona podana przez program na komputerze, ale bez zapisanego (albo ze starym) adresem
 if (C.viaPC()) listen(-1);
