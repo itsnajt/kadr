@@ -172,3 +172,5 @@ ytlr-video-metadata-line span::before,ytlr-line span::before,ytlr-tile-metadata-
 .kg-pl{margin-top:1vw}
 .kp,.kf{pointer-events:none}
 .kp>*,.kf>*{pointer-events:auto}
+.km-l{max-height:31.2vw;overflow:hidden}
+.kp-tabs,.kp-lin,.kg-bx{-webkit-mask-image:linear-gradient(90deg,#000 96%,transparent)}

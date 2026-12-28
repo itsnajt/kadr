@@ -43,17 +43,18 @@ function klPost(e,t,n){ // zapytanie takie samo, jakie wysyla YouTube (to samo k
     a.onerror=a.ontimeout=function(){n(null)},a.timeout=15e3,a.send(JSON.stringify(i));
   }catch(e){n(null)}
 }
-function klFetch(e,t){klPost("SEARCH"===KL.cur?"search":"browse",{continuation:e},function(e){t(e&&e.continuationContents||null)})} // e = znacznik dalszej czesci listy
+function klFetch(e,t){klPost("SEARCH"===KL.cur?"search":"browse",{continuation:e},function(e){t(e&&e.continuationContents||null,!e)})}
+function klRetry(e,t){e.next=t,e.busy=!0,setTimeout(function(){e.busy=!1},3e3)} // chwilowy brak sieci: sprobujemy jeszcze raz, zamiast konczyc liste // e = znacznik dalszej czesci listy
 function klMoreRow(e){ // kolejne filmy w rzedzie
   var t=e.next;if(!t||e.busy||!KL.req)return;e.busy=!0;
-  klFetch(t,function(t){e.busy=!1,e.next="";var n=t&&(t.horizontalListContinuation||t.gridContinuation);
+  klFetch(t,function(r,o){var i=t;t=r;if(o)return klRetry(e,i);e.busy=!1,e.next="";var n=t&&(t.horizontalListContinuation||t.gridContinuation);
     if(!n&&t&&t.sectionListContinuation){var r=((t.sectionListContinuation.contents||[])[0]||{}).shelfRenderer;n=r&&(r.content||{}).horizontalListRenderer} // tak odpowiada szukanie
     if(!n)return;
     e.items=e.items.concat((n.items||[]).map(klTile).filter(Boolean)).slice(0,120),e.next=e.items.length<120?klNext(n):"",klDraw()});
 }
 function klMoreRows(){ // kolejne rzedy
   var e=KL.store[KL.cur];if(!e||!e.next||e.busy||!KL.req)return;var t=e.next;e.busy=!0;
-  klFetch(t,function(t){e.busy=!1,e.next="";var n=t&&(t.sectionListContinuation||((t.tvSurfaceContentContinuation||{}).content||{}).sectionListRenderer);if(!n)return;
+  klFetch(t,function(r,o){var i=t;t=r;if(o)return klRetry(e,i);e.busy=!1,e.next="";var n=t&&(t.sectionListContinuation||((t.tvSurfaceContentContinuation||{}).content||{}).sectionListRenderer);if(!n)return;
     Array.prototype.push.apply(e.rows,klShelves(n.contents)),e.next=e.rows.length<60?klNext(n):"",klDraw()});
 }
 function klShelves(e){ // [tytul rzedu, karty]
@@ -119,6 +120,9 @@ function klCardNew(e,n,r){ // jedna karta: n = numer, r(n, menu) = klikniecie
   t.tag=kadrEl("kl-tag","",t.box),t.bar=kadrEl("kl-bar",null,t.box),t.fill=kadrEl("kl-fill",null,t.bar),t.b=kadrEl("kl-t","",t),t.s=kadrEl("kl-s","",t);
   t.addEventListener("click",function(){r(n,!1)}),t.addEventListener("contextmenu",function(e){e.preventDefault(),r(n,!0)});return t;
 }
+var KL_PRE=[];function klAhead(e){ // gdy pilot stoi: miniatury, ktore zaraz beda potrzebne
+  clearTimeout(KL.preT),KL.preT=setTimeout(function(){KL_PRE=e.filter(Boolean).slice(0,6).map(function(e){var t=new Image;t.decoding="async",t.src=e.id?klImg(e,window.__N1TR0_CFG__?"hqdefault":"hq720"):e.img;return t})},420);
+}
 function klCard(e,r,t){ // wypelnienie karty filmem r; t = zaznaczona
   var n="kl-card"+(t?" kl-f":"");e.className!==n&&(e.className=n),e.style.visibility=r?"visible":"hidden";if(e.it===r)return;e.it=r;if(!r)return;
   var o=r.id?klImg(r,window.__N1TR0_CFG__?"hqdefault":"hq720"):r.img;e.im.style.opacity=0,o?e.im.src=o:e.im.removeAttribute("src"),e.im.className=r.id?"":r.ch?"kl-ava":"kl-fit",e.b.textContent=r.title,e.s.textContent=r.lines[0]||"",e.tag.textContent=r.live?"NA ŻYWO":r.dur,e.tag.className="kl-tag"+(r.live?" kl-live":""),e.tag.style.display=r.live||r.dur?"":"none",e.bar.style.display=r.pct?"":"none",e.fill.style.width=r.pct+"%";
@@ -148,7 +152,7 @@ function klDraw(){
   KL.els.forEach(function(e,t){klCard(e,n[KL.from+t],"cards"===KL.zone&&!(o&&KF.open)&&KL.from+t===KL.col)});
   !e&&KL.col>n.length-7&&klMoreRow(t),KL.row>KL.rows.length-3&&klMoreRows();
   var r=n[KL.col]||{title:"",lines:[],id:"",img:""};KL.h.textContent=r.title,KL.meta.textContent=r.lines.concat(r.live?"Na żywo":r.dur||[]).filter(Boolean).join(" · ");
-  KL.cards.style.opacity=KL.wait?.35:1;var a=kpIs();
+  !(o&&KF.open)&&KL.shown&&klAhead(((KL.rows[KL.row+1]||{}).items||[]).slice(0,5));KL.cards.style.opacity=KL.wait?.35:1;var a=kpIs();
   clearTimeout(KL.bgT),KL.shown&&(KL.bgT=setTimeout(function(){klBack(o&&KF.open?{}:a&&"head"===KL.zone?{img:a.bg,id:"",hd:!0,none:!a.bg}:r)},KL.bg?380:0));
 }
 function klTabs(){ // gorne menu i pytanie o zamkniecie
@@ -178,7 +182,8 @@ function klSync(){ // czy jestesmy na stronie, ktora rysujemy sami
   if(!klOn()||KL.full||!document.body)return klShow(!1);
   var e=klSig();if(KL.acc&&klAccSync(e))return klShow(!1);
   if(KP.pend){if(Date.now()-KP.pend.at>9e3)KP.pend=null;else if(/^BROWSE\|.*browse/.test(e)){var a=KP.pend;KP.pend=null;return void(kpOpen(a.cmd,{nat:!0})&&klSoon())}}
-  if(!KL.rows.length&&!klOwn())return klShow(!1);if(!(klOwn()&&e===KL.sig)&&/^(WATCH|SEARCH|SHORTS|ACCOUNT_SELECTOR|SETTINGS)/.test(e))return KL.wait=0,KL.away&&(KL.left=!0),klShow(!1);
+  if(!KL.rows.length&&!klOwn())return klShow(!1);if(!(klOwn()&&e===KL.sig)&&/^(WATCH|SEARCH|SHORTS|ACCOUNT_SELECTOR|SETTINGS)/.test(e))return KL.wait=0,KL.away&&(KL.left=!0),/^(WATCH|SHORTS)/.test(e)&&(KL.film=!0),klShow(!1);
+  if(KL.film&&/^BROWSE/.test(e)){KL.film=!1;if(null===KL.sig&&KL.store[KL.cur])KL.sig=KL.store[KL.cur].sig=e,KL.left=!0} // film otwarty tak szybko, ze ekran nie zdazyl zapamietac swojego miejsca
   if(KL.wait){if(Date.now()-KL.wait<2500)return;return klNative()} // dane nie przyszly: prawdziwy YouTube
   if(KL.learn&&KL.home&&e!==KL.sig){var t=Date.now()-KL.seenAt;if(null===KL.sig&&t<450)return;(null===KL.sig||t<2500)&&(KL.sig=KL.store[KL.cur].sig=e)}
   if(KL.menu)return klShow(!1);
@@ -187,12 +192,13 @@ function klSync(){ // czy jestesmy na stronie, ktora rysujemy sami
     return KL.left=!0,klShow(!1);
   }
   if(KL.left)KL.left=!1,KL.home=!0,KL.away=0;
+  if(!KL.home&&KL.away&&Date.now()-KL.away>2500&&klPopup()<=Math.max(0,KL.base))KL.home=!0,KL.away=0; // polecenie otworzylo tylko okno, ktore juz zamknieto
   if(!KL.home||KL.away&&Date.now()-KL.away<8e3)return klShow(!1);
   klTop();
 }
 function klTop(){var o=klPopup();if(KL.base<0)KL.base=o;if(o>KL.base)return klShow(!1);KL.base=o,KL.away=0,klShow(!0)} // okno YouTube ma pierwszenstwo
 function klSoon(){[30,250,700,1300].forEach(function(e){setTimeout(klSync,e)})}
-function klLeave(e,t){KL.away=Date.now(),KL.left=!1,KL.learn=!1,t&&(KL.home=!1),klShow(!1),klRun(e),klSoon()}
+function klLeave(e,t){KL.away=Date.now(),KL.left=KL.film=!1,KL.learn=!1,t&&(KL.home=!1),klShow(!1),klRun(e),klSoon()}
 function klItem(){var e=kpItem();if(void 0!==e)return e;var t=KL.rows[KL.row];return t?t.items[KL.col]||null:klOwn()?null:void 0} // zaznaczony film; undefined = ostatni wiersz "Cala strona"
 function klPlay(){
   var a=kpIs();if(a&&"opts"===a.kind)return koPress(1);
@@ -212,7 +218,7 @@ function klAccount(){
 function klAccSync(e){ // true = trwa wybor konta, niczego nie zaslaniamy
   var t=/^(ACCOUNT_SELECTOR|WELCOME|SIGN_IN)/.test(e)||klPopup()>Math.max(0,KL.base);
   if(t){ // dane poprzedniego konta znikaja od razu
-    if(1===KL.acc)KL.acc=2,KL.store={},KL.rows=[],KP.st=[],KL.cur="",KL.want="FEtopics",KL.left=!1,KL.away=0,KL.base=-1,KL.reqs={},KL.req=null,KG.next=null,KF.sug=[],KF.q="",KF.done="";
+    if(1===KL.acc)KL.acc=2,KL.store={},KL.rows=[],KP.st=[],KL.cur="",KL.want="FEtopics",KL.left=!1,KL.away=0,KL.base=-1,KL.reqs={},KL.req=null,localStorage.removeItem("kadr-szukane"),KG.next=null,KF.sug=[],KF.q="",KF.done="";
     return!0;
   }
   if(1===KL.acc){if(Date.now()-KL.accAt<4e3)return!0;KL.acc=0;return!1} // ekran sie nie otworzyl

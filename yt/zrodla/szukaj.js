@@ -22,8 +22,10 @@ function kfText(e){ // haslo sie zmienilo
   KF.t1=setTimeout(kfSuggest,e?0:160),KF.t2=setTimeout(function(){kfSearch(!1)},e?0:KF.q.length<3?800:480),kfDraw();
 }
 function kfHead(e){return((KL.req||{h:[]}).h.filter(function(t){return t[0].toLowerCase()===e})[0]||[])[1]}
+function kfPast(){try{return(JSON.parse(localStorage.getItem("kadr-szukane"))||[]).map(function(e){return[String(e),35]})}catch(e){return[]}} // telewizor: Google nie oddaje tam historii, wiec pamietamy ostatnie hasla sami
+function kfKeep(e){if(window.__N1TR0_CFG__&&e)try{var t=kfPast().map(function(e){return e[0]}).filter(function(t){return t!==e});t.unshift(e),localStorage.setItem("kadr-szukane",JSON.stringify(t.slice(0,7)))}catch(e){}}
 function kfSugSet(e,t){ // e = numer zapytania, t = odpowiedz Google
-  if(e!==KF.sseq)return;KF.sug=((t||[])[1]||[]).filter(function(e){return e&&"string"===typeof e[0]}).map(function(e){return{t:e[0],old:35===e[1]}}).slice(0,7);
+  if(e!==KF.sseq)return;KF.q||!window.__N1TR0_CFG__||((t||[])[1]||[]).length||(t=["",kfPast()]);KF.sug=((t||[])[1]||[]).filter(function(e){return e&&"string"===typeof e[0]}).map(function(e){return{t:e[0],old:35===e[1]}}).slice(0,7);
   KF.s=0,"sug"!==KF.zone||KF.sug.length||(KF.zone="keys"),kfDraw();
 }
 function kfSuggest(){
@@ -40,12 +42,12 @@ function kfSuggest(){
   }catch(e){}
 }
 function kfSearch(e,t){ // e = zatwierdzone przez uzytkownika (trafia do historii), t = po wynikach zejdz na filmy
-  clearTimeout(KF.t2);var n=++KF.seq,r=KF.q.trim();
+  clearTimeout(KF.t2);var n=++KF.seq,r=KF.q.trim();e&&kfKeep(r);
   if(!e&&KF.done===r+"|0"||KF.done===r+"|1")return void(t&&KL.rows.length&&(KF.open=!1,KL.zone="cards",klDraw()));
   KF.busy=!0,kfDraw();
   klPost("search",{query:r,isPrefetch:!e,isZeroPrefixQuery:!r,suggestionSearchParams:{subtypes:[]}},function(o){
     if(n!==KF.seq)return;KF.busy=!1;var a=o&&(o.contents||{}).sectionListRenderer,i=a?klShelves(a.contents):[];
-    KF.none=!i.length,KF.done=o?r+(e?"|1":"|0"):"";var u=KL.store.SEARCH;if(!u)return;
+    KF.none=!i.length,KF.err=null===o,KF.done=o?r+(e?"|1":"|0"):"";var u=KL.store.SEARCH;if(!u)return;
     u.rows=i,u.next=klNext(a);if("SEARCH"===KL.cur)KL.rows=i,KL.row=KL.col=KL.from=0,t&&i.length&&kfOn()&&(KF.open=!1,KL.zone="cards"),klDraw();
   });
 }
@@ -82,7 +84,7 @@ function kfKey(e,t,n){ // e = zdarzenie, t = kod, n = klawisz "wstecz"
 }
 function kfDraw(){
   if(!KF.el)return;var e="SEARCH"===KL.cur,t=e&&KF.open;KL.el.className="kl"+(t?" kl-find":"")+(e&&!KL.rows.length?" kl-pusto":"");
-  KF.info.textContent=!e||KL.rows.length?"":KF.busy?"Szukam…":KF.none?"Brak wyników dla: "+KF.q:"";if(!t)return;
+  KF.info.textContent=!e||KL.rows.length?"":KF.busy?"Szukam…":KF.none?KF.err?"Brak połączenia. Wybierz „Szukaj”, żeby spróbować jeszcze raz.":"Brak wyników dla: "+KF.q:"";if(!t)return;
   var n="nav"===KL.zone||"ask"===KL.zone?"":KF.zone;
   KF.tx.textContent=KF.q.length>36?"…"+KF.q.slice(-34):KF.q||"Szukaj w YouTube",KF.tx.className="kf-tx"+(KF.q?" kf-jest":"");
   KF.num!==KF.numD&&(KF.numD=KF.num,KF.keys.forEach(function(e,t){e.forEach(function(e,n){e.textContent=(KF.num?KF_NUM:KF_ABC)[t].charAt(n)})}),KF.fn[3].textContent=KF.num?"abc":"123");

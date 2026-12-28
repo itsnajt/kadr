@@ -4,10 +4,14 @@ function koYt(e){ // jedno ustawienie YouTube na nasz wiersz
   var t=Object.keys(e).filter(function(e){return/Renderer$/.test(e)})[0],n=t&&e[t];if(!n)return null;
   var r=klText(n.title),o={t:r,d:(klText(n.summary)+(n.secondarySummary?" "+klText(n.secondarySummary):"")).trim(),v:"",id:n.itemId||""};if(!r)return null;
   if("settingBooleanRenderer"===t&&"boolean"===typeof n.enabled&&n.enableServiceEndpoint&&n.disableServiceEndpoint)return o.sw=!0,o.on=n.enabled,o.yes=n.enableServiceEndpoint,o.no=n.disableServiceEndpoint,o;
-  if("settingSingleOptionMenuRenderer"===t){var a=((n.button||{}).buttonRenderer||{});return o.v=klText(a.text).replace(/^[^:]*:\s*/,""),o.cmd=a.command||a.serviceEndpoint||a.navigationEndpoint,o}
+  if("settingSingleOptionMenuRenderer"===t){var a=((n.button||{}).buttonRenderer||{});return o.v=klText(a.text).replace(/^[^:]*:\s*/,""),o.cmd=a.command||a.serviceEndpoint||a.navigationEndpoint,o.list=koList(o.cmd),o}
   if("settingActionRenderer"===t)return o.v=klText(n.actionLabel),o.cmd=n.serviceEndpoint,o;
   if("settingReadOnlyItemRenderer"===t)return o.v=klText(n.settingStatusText),o.cmd=n.navigationEndpoint,o.info=!n.navigationEndpoint,o;
   return o; // reszte (np. parowanie z telefonem) pokazuja ustawienia YouTube
+}
+function koList(e){ // lista do wyboru (jezyk, kraj) wyjeta z okna YouTube
+  try{var t=e.openPopupAction.popup.overlaySectionRenderer.overlay,n=(t.overlayTwoPanelRenderer?t.overlayTwoPanelRenderer.actionPanel:t).overlayPanelRenderer.content.overlayPanelItemListRenderer,r=n.items.map(function(e){var t=e.compactLinkRenderer;return t&&t.serviceEndpoint?{t:klText(t.title),cmd:t.serviceEndpoint,srv:!0}:null});
+    return r.length>1&&r.every(Boolean)?{i:n.selectedIndex||0,l:r}:null}catch(e){return null}
 }
 function koOpen(e){
   if(!klOn()||KL.full||!KL.req)return!1;klBuild();if(!KL.el)return!1;kpBuild(),koBuild();
@@ -51,6 +55,7 @@ function koPress(e){ // OK: kategoria, przelacznik albo polecenie YouTube
   if(!r)return;if(!n.o)return kadrChange(r,e||1),klDraw();
   if(r.acc)return klAccount();
   if(r.sw)return r.on=!r.on,klRun(r.on?r.yes:r.no),klDraw();
+  if(r.list)return kmShow({title:r.t,lines:[r.v?"Teraz: "+r.v:""],sel:r.list.i,done:function(e){/openPopupAction/.test(Object.keys(e.cmd).join())||(r.v=e.t,r.list.i=r.list.l.indexOf(e),klDraw(),klToast(r.t+": "+e.t))}},r.list.l);
   if(r.info)return;if(!r.cmd)return koNative(r.id);
   if(r.cmd.applicationHelpEndpoint||r.cmd.privacyAndTermsEndpoint)return koNative(r.id);
   klRun(r.cmd),klSoon(); // okna wyboru i potwierdzenia pokazuje YouTube
