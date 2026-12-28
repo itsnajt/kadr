@@ -1,13 +1,13 @@
 /* Wlasne sterowanie filmem (opcja "Nowy odtwarzacz"). Film odtwarza YouTube; tu jest tylko pasek, przyciski i lista nastepnych. */
-var KG={el:null,on:!1,z:"btn",b:0,c:0,from:0,list:null,li:0,next:null,off:"",base:99,vid:"",eat:{},rep:0,to:null};
+var KG={el:null,on:!1,z:"btn",b:0,c:0,from:0,list:null,li:0,next:null,base:99,vid:"",eat:{},rep:0,to:null};
 function kgPl(){return document.querySelector(".html5-video-player")}
 function kgCall(e,t){var n=kgPl();try{return n&&"function"===typeof n[e]?n[e].apply(n,t||[]):null}catch(e){return null}}
 function kgV(){for(var e=document.querySelectorAll(".html5-video-player video"),t=0;t<e.length;t++)if(e[t].readyState>0)return e[t];return null}
 function kgHere(){return klOn()&&!!nt("kadrPlayer")&&(/^WATCH/.test(klSig())||KG.test)}
 function kgOk(){ // film naprawde jest wczytany i nie zaslania go zadne okno YouTube
   if(!kgHere()||kU.on)return!1;var e=kgCall("getPlayerState");if(1!==e&&2!==e&&3!==e||!kgV())return KG.on&&Date.now()<(KG.gr||0);
-  var t=(kgCall("getVideoData")||{}).video_id||"";t!==KG.vid&&(KG.vid=t,KG.base=99,KG.list=null,KG.to=null,KG.c=KG.from=0,KG.off!==t&&(KG.off=""),kgHide());
-  if(KG.off&&KG.off===t)return!1;var n=klPopup();KG.base=Math.min(KG.base,n);return n<=KG.base;
+  var t=(kgCall("getVideoData")||{}).video_id||"";t!==KG.vid&&(KG.vid=t,KG.base=99,KG.list=null,KG.to=null,KG.c=KG.from=0,kgHide());
+  var n=klPopup();KG.base=Math.min(KG.base,n);return n<=KG.base;
 }
 function kgNext(e){ // dane o filmie, ktore YouTube i tak pobiera
   var t=((e.contents||{}).singleColumnWatchNextResults||{}),n=((e.currentVideoEndpoint||{}).watchEndpoint||{}).videoId;if(!n)return;
@@ -31,10 +31,9 @@ function kgBtns(){
   var e=kgInfo(),t=kgV(),n=[{t:t&&t.paused?"Odtwórz":"Pauza",f:kgPause}];
   e.nx&&n.push({t:"Następny",cmd:e.nx,go:!0});
   n.push({t:"Napisy",f:function(){kgList("cc")}},{t:"Jakość",f:function(){kgList("q")}},{t:t&&1!==t.playbackRate?"Szybkość "+t.playbackRate+"×":"Szybkość",f:function(){kgList("r")}});
-  return n.concat(e.btns,[{t:"Zwykły pasek",f:kgOld}]);
+  return n.concat(e.btns);
 }
 function kgPause(){var e=kgV();e&&(e.paused?kgCall("playVideo"):kgCall("pauseVideo"));setTimeout(kgDraw,120)}
-function kgOld(){KG.off=KG.vid||"-",kgHide(),kgCls(!1),klSend(38,"ArrowUp")} // do konca tego filmu steruje YouTube
 function kgQ(e){KG.gr=Date.now()+6e3,kgCall("setPlaybackQualityRange",[e,e])} // przy zmianie jakosci film wczytuje sie na nowo, pasek ma zostac
 function kgQs(){ // jakosci z danych filmu; lista z odtwarzacza bywa ucieta do 480p
   var e=["highres","hd2880","hd2160","hd1440","hd1080","hd720","large","medium","small","tiny"],t={},n=((kgCall("getPlayerResponse")||{}).streamingData||{}).adaptiveFormats||[];
