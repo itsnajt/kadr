@@ -6,6 +6,8 @@ N ytlr-overlay-panel-renderer>div,N yt-overlay-toast-renderer{background-color:#
 N ytlr-overlay-panel-renderer>div>div,N ytlr-overlay-panel-renderer ytlr-overlay-panel-item-list-renderer{background-color:transparent!important;background-image:none!important}
 /* playlisty: zdjecie w tle jest bez przyciemnienia i napisy na nim gina */
 N body:not(.WEB_PAGE_TYPE_WATCH):not(.WEB_PAGE_TYPE_SHORTS) ytlr-surface-page::before{background-color:rgba(10,13,19,.8)!important}
+N ytlr-channel-header-renderer .AwmAId{overflow:hidden}
+N .AwmAId{background-color:rgba(10,13,19,.88)!important;border-radius:1.6rem!important}
 N ytlr-ghost-box{background-color:#1b2232!important}
 N .ytLrGuideResponseMask{background-color:#0f1420!important}
 N .ytLrGuideResponseGradient{display:none}
@@ -24,7 +26,7 @@ N ytlr-tile-renderer.zylon-focus ytlr-tile-metadata-renderer yt-formatted-string
 N ytlr-shelf-header-layout yt-formatted-string{color:#fff!important;font-weight:600!important}
 /* przyciski */
 N ytlr-button-renderer yt-button-container,N ytlr-button yt-button-container{border-radius:2.4rem!important}
-N .ltewod,N ytlr-player-actions-container>div>div,N ytlr-button-renderer yt-button-container:not(.zylon-focus),N yt-icon-button yt-button-container:not(.zylon-focus){background-color:rgba(255,255,255,.15)!important;background-image:none!important;box-shadow:inset 0 0 0 .07rem rgba(255,255,255,.2),inset 0 .09rem 0 rgba(255,255,255,.24)!important}
+N .ltewod,N ytlr-player-actions-container>div>div,N ytlr-toggle-button-renderer yt-button-container:not(.zylon-focus),N ytlr-button-renderer yt-button-container:not(.zylon-focus),N yt-icon-button yt-button-container:not(.zylon-focus){background-color:rgba(255,255,255,.15)!important;background-image:none!important;box-shadow:inset 0 0 0 .07rem rgba(255,255,255,.2),inset 0 .09rem 0 rgba(255,255,255,.24)!important}
 N .ltewod.BZ345e,N yt-button-container.zylon-focus,N ytlr-button-renderer.zylon-focus yt-button-container,N ytlr-button.zylon-focus,N ytlr-button.zylon-focus yt-button-container{background-color:#fff!important;box-shadow:none!important;color:#0a0d13!important}
 N .ltewod.BZ345e yt-formatted-string,N .ltewod.BZ345e yt-icon,N yt-button-container.zylon-focus yt-formatted-string,N yt-button-container.zylon-focus yt-icon,N ytlr-button-renderer.zylon-focus yt-formatted-string,N ytlr-button-renderer.zylon-focus yt-icon,N ytlr-button.zylon-focus yt-formatted-string,N ytlr-button.zylon-focus yt-icon{color:#0a0d13!important}
 N ytlr-button.zylon-focus svg,N ytlr-button.zylon-focus svg *,N yt-button-container.zylon-focus svg,N yt-button-container.zylon-focus svg *{fill:#0a0d13!important}
@@ -34,7 +36,7 @@ N yt-icon-button.zylon-focus{background-color:#fff!important;border-radius:2.4re
 N yt-icon-button.zylon-focus yt-icon,N yt-button-container.zylon-focus yt-core-attributed-string,N ytlr-button-renderer.zylon-focus yt-core-attributed-string,N ytlr-button.zylon-focus yt-core-attributed-string{color:#0a0d13!important}
 /* przyciski w jednej kapsulce (lapki, komentarze, zapis) maja wspolne tlo */
 N ytlr-player-actions-container>div>div{border-radius:2.4rem!important}
-N ytlr-player-actions-container>div>div yt-button-container:not(.zylon-focus){background-color:transparent!important;box-shadow:none!important}
+N ytlr-player-actions-container>div>div yt-button-container:not(.zylon-focus),N ytlr-player-actions-container>div>div ytlr-toggle-button-renderer yt-button-container:not(.zylon-focus){background-color:transparent!important;box-shadow:none!important}
 /* odtwarzacz */
 N .ytLrWatchDefaultShadow,N .ytLrWatchDefault2025Shadow,N ytlr-watch-default [idomkey=shadow]{background-color:transparent!important;background-image:linear-gradient(0deg,rgba(10,13,19,.94) 0,rgba(10,13,19,.62) 34%,rgba(10,13,19,0) 62%),linear-gradient(180deg,rgba(10,13,19,.82) 0,rgba(10,13,19,.5) 18%,rgba(10,13,19,0) 36%)!important}
 N ytlr-video-title-tray yt-formatted-string,N ytlr-watch-metadata yt-formatted-string{background:none!important}

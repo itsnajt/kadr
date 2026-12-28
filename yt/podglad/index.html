@@ -38,7 +38,15 @@ function K(){}K.instance={resolveCommand:cmd};window._yttv={xx:K};window.close=f
 function klawisz(t,k){(document.activeElement&&document.activeElement.tagName!=='IFRAME'?document.activeElement:document.body).dispatchEvent(new KeyboardEvent(t,{keyCode:k,which:k,key:k===48?'0':'',bubbles:true,cancelable:true}))}
 [].forEach.call(document.querySelectorAll('#pilot button'),function(b){var k=+b.getAttribute('data-k');b.addEventListener('pointerdown',function(e){e.preventDefault();klawisz('keydown',k)});b.addEventListener('pointerup',function(e){e.preventDefault();klawisz('keyup',k)});b.addEventListener('click',function(e){e.stopPropagation()})});
 document.addEventListener('keydown',function(e){if(e.keyCode===27)wroc()});
-window.START=function(){JSON.parse(JSON.stringify({responseContext:{p:1},items:[{guideSectionRenderer:{items:G.map(function(g){return{guideEntryRenderer:{formattedTitle:{simpleText:g[0]},navigationEndpoint:g[1]}}})}}]}));JSON.parse(strona('FEtopics','Polecane'))};
+/* namiastka szukania: odpowiada z powyzszych przykladow */
+function FX(){this._h=[];this.status=0;this.responseText=''}
+FX.prototype={open:function(m,u){this._u=String(u)},setRequestHeader:function(){},abort:function(){},addEventListener:function(){},send:function(b){var x=this,u=x._u,q,a;
+  if(/^\/complete\//.test(u)){q=decodeURIComponent((/[?&]q=([^&]*)/.exec(u)||[])[1]||'').toLowerCase();a=F.filter(function(f){return f[1].toLowerCase().indexOf(q)>=0}).map(function(f){return[f[1].toLowerCase(),0]});x.responseText=")]}'\n"+JSON.stringify([q,a])}
+  else if(/v1\/search/.test(u)){q=(JSON.parse(b).query||'').toLowerCase();a=F.filter(function(f){return f[1].toLowerCase().indexOf(q)>=0});x.responseText=JSON.stringify({contents:{sectionListRenderer:{contents:a.length?[shelf(q?'Wyniki wyszukiwania: '+q:'Proponowane',a)]:[]}}})}
+  else x.responseText='{}';
+  setTimeout(function(){x.status=200;x.readyState=4;x.onload&&x.onload();x.onloadend&&x.onloadend()},120)}};
+window.XMLHttpRequest=FX;
+window.START=function(){var r=new XMLHttpRequest();r.open('POST','/youtubei/v1/browse?p=1');r.send(JSON.stringify({context:{client:{hl:'pl',gl:'PL',p:new Array(220).join('p')}}}));JSON.parse(JSON.stringify({responseContext:{p:1},items:[{guideSectionRenderer:{items:G.map(function(g){return{guideEntryRenderer:{formattedTitle:{simpleText:g[0]},navigationEndpoint:g[1]}}})}}]}));JSON.parse(strona('FEtopics','Polecane'))};
 })();
 </script>
 <script src="../userScript.js"></script><script>history.replaceState(null,'',location.pathname+'#/');setTimeout(START,300)</script>
