@@ -5,7 +5,7 @@ YouTube TV lekki (Windows 10/11, 64 bity)
    (nie jest podpisany): Wiecej informacji > Uruchom mimo to.
 3. Zaloguj sie kodem z ekranu. Logowanie jest osobne od wiekszej wersji.
 
-Klawisze: strzalki, Enter, Esc = wstecz, F11 = pelny ekran, F5 = odswiez.
+Klawisze: strzalki, Enter, Esc = wstecz, F albo F11 = pelny ekran, F5 = odswiez.
 Program korzysta z Microsoft Edge WebView2, ktory jest w Windows 11 i zwykle
 tez w Windows 10. Gdy go brakuje, program poda link do strony Microsoftu.
 Po zminimalizowaniu, gdy nic nie gra, strona zasypia.

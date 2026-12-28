@@ -14,11 +14,17 @@ function klFont(){ // Figtree (OFL), tylko potrzebne litery; bez pobierania z si
   KL_FONT.forEach(function(e){try{for(var t=atob(e),n=new Uint8Array(t.length),r=0;r<t.length;r++)n[r]=t.charCodeAt(r);var o=new FontFace("KadrF",n.buffer,{weight:"300 900"});document.fonts.add(o),o.load().catch(function(){})}catch(e){}});
 }
 function klLook(){var e=klOn();document.documentElement.classList.toggle("kadr-nowy",e),e?(klFont(),klBuild()):klShow(!1),klSoon()}
+function klPelny(){ // lekkie okno samo przechodzi na pelny ekran, wiec strona tylko daje znak i od razu z niego wychodzi (Esc zostaje "wstecz")
+  try{var e=document.documentElement,t=document.fullscreenElement;if(t)return document.exitFullscreen();var n=e.requestFullscreen();n&&n.then&&n.then(function(){window.__KADR_LITE__&&setTimeout(function(){document.fullscreenElement&&document.exitFullscreen()},250)},function(){})}catch(e){}
+}
 function klStart(){
   klWatch();Cr(%s);Cr(%s);
   window.addEventListener("keydown",function(e){!KL.pass&&!kU.on&&(klKey(e)||kgKey(e)&&(KG.eat[e.keyCode]=!0))&&(KL.eatAt=Date.now(),e.preventDefault(),e.stopImmediatePropagation())},!0);
   window.addEventListener("keypress",function(e){Date.now()-(KL.eatAt||0)<700&&(e.preventDefault(),e.stopImmediatePropagation())},!0);
   window.addEventListener("keyup",function(e){if(!KL.pass&&KG.eat[e.keyCode])return delete KG.eat[e.keyCode],e.preventDefault(),e.stopImmediatePropagation();!KL.pass&&(KL.shown||KL.hold)&&(klUp(e),e.keyCode>=37&&e.keyCode<=40||13===e.keyCode)&&(e.preventDefault(),e.stopImmediatePropagation(),KL.eatAt=0)},!0);
+  if(!window.__N1TR0_CFG__)["keydown","keypress","keyup"].forEach(function(t){window.addEventListener(t,function(e){ // litery z klawiatury: YouTube ma na nich ukryte skroty (np. F pokazuje kropke z paska), u nas F = pelny ekran
+    var n=e.target||{},r=String(e.key||"");if(e.ctrlKey||e.altKey||e.metaKey||!e.isTrusted||!/^[a-z]$/i.test(r)||/^(INPUT|TEXTAREA)$/.test(n.tagName||"")||n.isContentEditable||KL.shown&&"SEARCH"===KL.cur)return;
+    "keydown"===t&&/^f$/i.test(r)&&!e.repeat&&klPelny(),e.preventDefault(),e.stopImmediatePropagation()},!0)});
   setInterval(function(){klOn()&&(KL.rows.length||klOwn()||KP.pend||KL.acc)&&klSync(),kgTick(),kgLimit()},400);
   ["removeGlobalShorts","removeLiveVideos","kadrBezMuzyki","kadrBezFilmow","kadrBezGier","kadrBezPodcastow","kadrBezReszty"].forEach(function(e){ot(e,function(){KL.allNav&&klNav(KL.allNav);var t=kpIs();t&&"opts"===t.kind&&(t.navI=KL.nav.map(function(e){return!!(e.cmd||{}).applicationSettingsEndpoint}).indexOf(!0),KL.navI=t.navI,klDraw());KL.store={}})});
   ot("kadrLook",function(e){klLook(),KL.store={},KL.rows=[],KL.full=!1,KL.nav.length&&klReload()});klLook();

@@ -173,7 +173,7 @@ function klBuild(){
 function klNavBuild(){KL.navIn&&(KL.navIn.textContent="",KL.navEls=KL.nav.map(function(e,t){var n=kadrEl("kl-tab",e.t,KL.navIn);return n.addEventListener("click",function(){KL.zone="nav",KL.navI=t,klDraw(),klGo()}),n}))}
 function klDraw(){
   if(!KL.el)return;KF.el||"PAGE"===KL.cur||(KL.el.className="kl");kfDraw();var i="PAGE"===KL.cur&&kpDraw();klTabs();if(i||!KL.rows.length&&!klOwn())return;
-  var l=klOwn(),o="SEARCH"===KL.cur;KL.row=Math.max(0,Math.min(KL.row,KL.rows.length-(l?1:0)));var e=!l&&KL.row===KL.rows.length,t=l&&!KL.rows.length?{title:"",items:[]}:e?{title:"Cała strona",items:[{title:"Pokaż zwykły układ YouTube",lines:["Wszystkie rzędy, jak dotąd"],img:"",id:"",all:!0,dur:"",pct:0}]}:KL.rows[KL.row],n=t.items;
+  var l=klOwn(),o="SEARCH"===KL.cur;KL.row=Math.max(0,Math.min(KL.row,KL.rows.length-1));var e=!1,t=KL.rows[KL.row]||{title:"",items:[]},n=t.items;
   KL.col=Math.max(0,Math.min(KL.col,n.length-1)),o&&KF.open&&(KL.col=KL.from=0),KL.from=Math.max(0,Math.min(KL.from||0,KL.col)),KL.col>KL.from+3&&(KL.from=KL.col-3),KL.from=Math.min(KL.from,Math.max(0,n.length-4));
   KL.rt.textContent=t.title,KL.next.textContent=e?"":(KL.rows[KL.row+1]||{title:l?"":"Cała strona"}).title;
   KL.els.forEach(function(e,t){klCard(e,n[KL.from+t],"cards"===KL.zone&&!(o&&KF.open)&&KL.from+t===KL.col)});
@@ -226,15 +226,15 @@ function klSync(){ // czy jestesmy na stronie, ktora rysujemy sami
 function klTop(){var o=klPopup();if(KL.base<0)KL.base=o;if(o>KL.base)return klShow(!1);KL.base=o,KL.away=0,klShow(!0)} // okno YouTube ma pierwszenstwo
 function klSoon(){[30,250,700,1300].forEach(function(e){setTimeout(klSync,e)})}
 function klLeave(e,t){KL.away=Date.now(),KL.left=KL.film=!1,KL.learn=!1,t&&(KL.home=!1),klShow(!1),klRun(e),klSoon()}
-function klItem(){var e=kpItem();if(void 0!==e)return e;var t=KL.rows[KL.row];return t?t.items[KL.col]||null:klOwn()?null:void 0} // zaznaczony film; undefined = ostatni wiersz "Cala strona"
+function klItem(){var e=kpItem();if(void 0!==e)return e;var t=KL.rows[KL.row];return t&&t.items[KL.col]||null} // zaznaczony film
 function klPlay(){
   var a=kpIs();if(a&&"opts"===a.kind)return koPress(1);
   "SEARCH"===KL.cur&&KF.q.trim()&&KF.done===KF.q.trim()+"|0"&&(KF.done=KF.q.trim()+"|1",klPost("search",{query:KF.q.trim()},function(){}));
-  var t=klItem();if(void 0===t)return klFull();
+  var t=klItem();
   t&&(kpOpen(t.cmd)||klLeave(t.cmd,!t.cmd.watchEndpoint));
 }
 function klReload(){var e=document.querySelector(q)||document.body;e.dispatchEvent(new CustomEvent("innertube-command",{bubbles:!0,composed:!0,detail:{clickTrackingParams:"",signalServiceEndpoint:{signal:"CLIENT_SIGNAL",actions:[{clickTrackingParams:"",signalAction:{signal:"SOFT_RELOAD_PAGE"},commandMetadata:{webCommandMetadata:{clientAction:!0}}}]}}}))}
-function klFull(){KL.full=!0,KL.fullAt=Date.now(),KL.store={},KL.rows=[],klShow(!1),klReload()} // zwykly uklad az do nastepnego wejscia na strone z menu
+function klFull(){KL.full=!0,KL.fullAt=Date.now(),KL.store={},KL.rows=[],klShow(!1),klReload()} // awaryjnie: uklad YouTube, gdy naszej strony nie da sie wczytac
 function klMore(){var t=klItem();t&&t.more&&!kmOpen(t)&&klMoreOld(t)}
 function klMoreOld(t){(KL.menu=!0,klShow(!1),klRun(t.more),setTimeout(function(){KL.menu&&klPopup()<=Math.max(0,KL.base)&&!document.querySelector("yt-unified-overlay-stage .zylon-focus")&&(KL.menu=!1,klSync())},1800))} // prawdziwe menu filmu: na pozniej, nie interesuje mnie, kanal...
 /* Zmiana konta: ekran wyboru i logowanie robi YouTube, my tylko go otwieramy i potem bierzemy dane nowego konta. */
@@ -258,7 +258,7 @@ function klMove(e){
   if("nav"===KL.zone)37===e&&KL.navI>0?KL.navI--:39===e&&KL.navI<KL.nav.length-1?KL.navI++:40===e&&(KL.zone="cards",KL.navI=KL.navHome);
   else if(kfOn())return kfMove(e);
   else if(37===e)KL.col>0&&KL.col--;else if(39===e)KL.col<n-1&&KL.col++;
-  else if(40===e)KL.row<KL.rows.length-(klOwn()?1:0)&&(KL.row++,KL.col=KL.from=0);else if(38===e)KL.row>0?(KL.row--,KL.col=KL.from=0):"SEARCH"===KL.cur?kfUp():KL.nav.length&&(KL.zone="nav",KL.navI=KL.navHome);
+  else if(40===e)KL.row<KL.rows.length-1&&(KL.row++,KL.col=KL.from=0);else if(38===e)KL.row>0?(KL.row--,KL.col=KL.from=0):"SEARCH"===KL.cur?kfUp():KL.nav.length&&(KL.zone="nav",KL.navI=KL.navHome);
   klDraw();
 }
 function klKey(e){

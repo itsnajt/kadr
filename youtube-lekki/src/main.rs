@@ -144,6 +144,12 @@ fn events(h: HWND, web: &ICoreWebView2, ctl: &ICoreWebView2Controller) -> Res { 
         else if k == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED { let _ = PostMessageW(Some(h), WM_RELOAD, WPARAM(0), LPARAM(0)); }
         Ok(())
     })), &mut t)?;
+    web.add_ContainsFullScreenElementChanged(&ContainsFullScreenElementChangedEventHandler::create(Box::new(move |s, _| { // klawisz F na stronie
+        let mut on = BOOL(0);
+        if let Some(s) = s { s.ContainsFullScreenElement(&mut on)?; }
+        if on.as_bool() { let _ = PostMessageW(Some(h), WM_FULL, WPARAM(0), LPARAM(0)); }
+        Ok(())
+    })), &mut t)?;
     if let Ok(w) = web.cast::<ICoreWebView2_4>() { w.add_DownloadStarting(&DownloadStartingEventHandler::create(Box::new(|_, a| { if let Some(a) = a { a.SetCancel(true)?; } Ok(()) })), &mut t)?; }
     ctl.add_AcceleratorKeyPressed(&AcceleratorKeyPressedEventHandler::create(Box::new(move |_, a| {
         let Some(a) = a else { return Ok(()) };
