@@ -73,6 +73,7 @@ function klData(e){ // wywolywane dla kazdej odpowiedzi YouTube, po usunieciu re
   if(!e||"object"!=typeof e)return e;
   try{
     if(Array.isArray(e.items)&&e.items.some(function(e){return e&&e.guideSectionRenderer})){var t=[];e.items.concat(e.footer||[]).forEach(function n(e){e&&"object"==typeof e&&(e.guideEntryRenderer?t.push(e.guideEntryRenderer):Object.keys(e).forEach(function(t){/^(guideSectionRenderer|items|\d+)$/.test(t)&&n(e[t])}))}),klNav(t)}
+    if(e.currentVideoEndpoint&&e.contents&&e.contents.singleColumnWatchNextResults&&!KL.own)try{kgNext(e)}catch(e){Io.warn("Film:",e)}
     if(KL.own)return e;
     var r=((e.contents||{}).tvBrowseRenderer||{}).content;if(!r)return e;
     var o=r.tvSurfaceContentRenderer,a=o&&(o.content||{}).sectionListRenderer,l=klPage(e)||o&&klId(o.targetId)||(KL.wait?KL.want:"");if(!/^FEtopics/.test(l))return e; // reszte stron rysuje strony.js
@@ -189,6 +190,7 @@ function klSoon(){[30,250,700,1300].forEach(function(e){setTimeout(klSync,e)})}
 function klLeave(e,t){KL.away=Date.now(),KL.left=!1,KL.learn=!1,t&&(KL.home=!1),klShow(!1),klRun(e),klSoon()}
 function klItem(){var e=kpItem();if(void 0!==e)return e;var t=KL.rows[KL.row];return t?t.items[KL.col]||null:klOwn()?null:void 0} // zaznaczony film; undefined = ostatni wiersz "Cala strona"
 function klPlay(){
+  var a=kpIs();if(a&&"opts"===a.kind)return koPress(1);
   "SEARCH"===KL.cur&&KF.q.trim()&&KF.done===KF.q.trim()+"|0"&&(KF.done=KF.q.trim()+"|1",klPost("search",{query:KF.q.trim()},function(){}));
   var t=klItem();if(void 0===t)return klFull();
   t&&(kpOpen(t.cmd)||klLeave(t.cmd,!t.cmd.watchEndpoint));
@@ -197,7 +199,7 @@ function klReload(){var e=document.querySelector(q)||document.body;e.dispatchEve
 function klFull(){KL.full=!0,KL.fullAt=Date.now(),KL.store={},KL.rows=[],klShow(!1),klReload()} // zwykly uklad az do nastepnego wejscia na strone z menu
 function klMore(){var t=klItem();t&&t.more&&!kmOpen(t)&&klMoreOld(t)}
 function klMoreOld(t){(KL.menu=!0,klShow(!1),klRun(t.more),setTimeout(function(){KL.menu&&klPopup()<=Math.max(0,KL.base)&&!document.querySelector("yt-unified-overlay-stage .zylon-focus")&&(KL.menu=!1,klSync())},1800))} // prawdziwe menu filmu: na pozniej, nie interesuje mnie, kanal...
-function klGo(){var e=KL.nav[KL.navI];e&&(e.full?klFull():e.search?kfOpen():kpCan(e.cmd)?kpOpen(e.cmd,{nav:KL.navI}):e.id===KL.cur?(KL.zone="cards",klDraw()):e.id?klOpen(e):klLeave(e.cmd,!0))}
+function klGo(){var e=KL.nav[KL.navI];e&&(e.full?klFull():e.search?kfOpen():kpCan(e.cmd)?kpOpen(e.cmd,{nav:KL.navI}):e.cmd.applicationSettingsEndpoint&&koOpen()?0:e.id===KL.cur?(KL.zone="cards",klDraw()):e.id?klOpen(e):klLeave(e.cmd,!0))}
 function klMove(e){
   var t=KL.rows[KL.row],n=t?t.items.length:1;
   if(kpIs()&&null!==kpMove(e))return klDraw();

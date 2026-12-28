@@ -159,6 +159,7 @@ function kpDraw(){ // true = strona nie ma rzedow, wiec reszty ekranu startowego
     return!1;
   }
   clearTimeout(KL.bgT);
+  if("opts"===t)return KP.gt.textContent=e.title,koDraw(e),klBack({}),!0;
   if("wait"===t)return KP.mt.textContent="Wczytuję…",KP.md.textContent="",kpChips(KP.mb,KP.none=KP.none||[],-1,-1),klBack({}),!0;
   KP.gt.textContent="list"===t?"":e.title||"";
   var r=e.tabs&&e.tabs.length>1;KP.tabs.style.display=r?"block":"none",r&&kpChips(KP.tabsIn,e.tabs,n&&!e.hl0?e.hi:-1,e.tab,function(t){e.hi=t,KL.zone="head",kpTab(e,t),klDraw()});
@@ -189,7 +190,8 @@ function kpHead(e,t){ // zaznaczenie na przyciski strony; false = nie ma na co
 function kpToNav(){KL.nav.length&&(KL.zone="nav",KL.navI=KL.navHome)}
 function kpMove(t){ // strzalki; null = zwykly ruch po rzedach
   var e=kpIs(),n=kpLines(e);
-  if("nav"===KL.zone){if(40!==t)return null;return kpHead(e)&&"list"!==e.kind||(KL.zone="cards"),!0}
+  if("nav"===KL.zone){if(40!==t)return null;if("opts"===e.kind)return KL.zone="head",!0;return kpHead(e)&&"list"!==e.kind||(KL.zone="cards"),!0}
+  if("opts"===e.kind)return koMove(e,t),!0;
   if("head"===KL.zone){
     if("rows"===e.kind){
       var r=n[e.hl]||[];37===t?e.hi>0&&e.hi--:39===t?e.hi<r.length-1&&e.hi++:38===t?e.hl>0?(e.hl--,e.hi=0):kpToNav():e.hl<n.length-1?(e.hl++,e.hi=0):(KL.zone="cards",KL.row=KL.col=KL.from=0);
@@ -203,7 +205,7 @@ function kpMove(t){ // strzalki; null = zwykly ruch po rzedach
   return!0;
 }
 function kpPress(){ // OK na przycisku strony
-  var e=kpIs();if(!e)return;var t=kpLines(e);if(t[0]===e.tabs&&e.tabs)return e.hi!==e.tab&&kpTab(e,e.hi),klDraw();
+  var e=kpIs();if(!e)return;if("opts"===e.kind)return koPress(1);var t=kpLines(e);if(t[0]===e.tabs&&e.tabs)return e.hi!==e.tab&&kpTab(e,e.hi),klDraw();
   var n=(t[e.hl]||[])[e.hi];if(!n)return;var r=n.on&&n.cmd2||n.cmd;if(!r)return;
   if(kpCan(r))return kpOpen(r);
   if(n.play||r.watchEndpoint||r.watchPlaylistEndpoint||r.reelWatchEndpoint)return klLeave(r,!1);
@@ -212,7 +214,7 @@ function kpPress(){ // OK na przycisku strony
 function kpAuth(){return!!KL.req&&KL.req.h.some(function(e){return/^authorization$/i.test(e[0])})}
 function kpKey(t,n){ // null = obsluga ekranu startowego
   var e=kpIs();if(!e)return null;
-  if(n)return e.repeat||("nav"===KL.zone?(KL.zone="cards",klDraw()):kpBack()),!0;
+  if(n)return e.repeat||("nav"===KL.zone?(KL.zone="opts"===e.kind?"head":"cards",klDraw()):"opts"===e.kind&&"cards"===KL.zone?(KL.zone="head",klDraw()):kpBack()),!0;
   return null;
 }
 /* ---- menu filmu (przytrzymanie OK): polecenia sa od YouTube, wyglad nasz ---- */
