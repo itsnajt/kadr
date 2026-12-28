@@ -24,6 +24,7 @@ async function refresh() {
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+app.commandLine.appendSwitch('mse-video-buffer-size-limit-mb', '60'); app.commandLine.appendSwitch('mse-audio-buffer-size-limit-mb', '6'); // mniej filmu w pamieci
 
 ipcMain.on('skrypt', (e) => { e.returnValue = e.senderFrame && e.senderFrame === e.sender.mainFrame && yt(e.senderFrame.url) ? script : ''; });
 

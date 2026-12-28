@@ -165,7 +165,7 @@ fn events(h: HWND, web: &ICoreWebView2, ctl: &ICoreWebView2Controller) -> Res { 
 
 fn start(h: HWND, js: String) -> Res { unsafe {
     let opt = CoreWebView2EnvironmentOptions::default();
-    opt.set_additional_browser_arguments(format!("--autoplay-policy=no-user-gesture-required --user-agent=\"{UA}\" --renderer-process-limit=1 --js-flags=--optimize-for-size,--max-semi-space-size=1 --enable-features=NetworkServiceInProcess2 --disable-features=UserAgentClientHint,msWebOOUI,msPdfOOUI,Translate,OptimizationHints,MediaRouter"));
+    opt.set_additional_browser_arguments(format!("--autoplay-policy=no-user-gesture-required --user-agent=\"{UA}\" --renderer-process-limit=1 --mse-video-buffer-size-limit-mb=60 --mse-audio-buffer-size-limit-mb=6 --js-flags=--optimize-for-size,--max-semi-space-size=1 --enable-features=NetworkServiceInProcess2 --disable-features=UserAgentClientHint,msWebOOUI,msPdfOOUI,Translate,OptimizationHints,MediaRouter"));
     opt.set_language("pl".into());
     let (data, opt): (Vec<u16>, ICoreWebView2EnvironmentOptions) = (wide(&dir().to_string_lossy()), opt.into());
     CreateCoreWebView2EnvironmentWithOptions(PCWSTR::null(), PCWSTR(data.as_ptr()), &opt, &CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(move |e, env| {
