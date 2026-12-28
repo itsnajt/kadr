@@ -170,3 +170,5 @@ ytlr-video-metadata-line span::before,ytlr-line span::before,ytlr-tile-metadata-
 .kg-rel{height:19vw;padding-top:.9vw;white-space:nowrap}
 .kg-pop{position:absolute;right:5vw;bottom:14vw;width:26vw;padding:2vw 1.2vw 1.4vw;border-radius:2vw;background:#1b2232;box-shadow:inset 0 0 0 .08vw rgba(255,255,255,.16);display:none}
 .kg-pl{margin-top:1vw}
+.kp,.kf{pointer-events:none}
+.kp>*,.kf>*{pointer-events:auto}

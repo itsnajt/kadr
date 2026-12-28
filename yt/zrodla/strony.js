@@ -80,7 +80,7 @@ function kpLoad(e){
   klPost("browse",t,function(t){
     if(-1===KP.st.indexOf(e))return;var n=!1;try{n=kpParse(t,e)}catch(e){Io.warn("Strona:",e)}
     if(!n)return kpNative(e);
-    var r=KP.st[KP.st.indexOf(e)-1];e.tabs&&r&&r.head&&r.id===e.id&&(e.title=r.title+" · "+e.title);
+    var r=KP.st[KP.st.indexOf(e)-1];!e.head&&r&&r.head&&r.id===e.id&&(e.title=r.title+(e.title?" · "+e.title:""));
     if(kpIs()===e){"rows"===e.kind&&!e.head||(e.zone=e.head||"promo"===e.kind&&e.lines.length?"head":"cards"),kpShow(e)}
   });
 }
