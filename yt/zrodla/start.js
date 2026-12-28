@@ -3,7 +3,18 @@
 var KL={el:null,rows:[],nav:[],row:0,col:0,zone:"cards",shown:!1,sig:null,left:!1,away:0,home:!0,full:!1,menu:!1,bgT:null,bg:"",hold:null,seenAt:0,learn:!0,want:"FEtopics",cur:"",wait:0,store:{},base:-1,reqs:{}};
 function klLite(){return!!(window.__N1TR0_CFG__||window.__KADR_LITE__||screen.width*(window.devicePixelRatio||1)<1500)} // telewizor, lekkie okno albo maly ekran: mniejsze zdjecia
 /* Komputer, format "Automatycznie": gdy karta graficzna nie umie AV1 (albo VP9), bierzemy format, ktory umie. Inaczej film liczy procesor. */
-function klKod(e){if("auto"!==e||window.__N1TR0_CFG__)return e;try{klKodTest();return localStorage.getItem("kadr-kodek")||e}catch(t){return e}}
+/* YouTube pyta o rozmiar, klatki itp. (takze o zmyslone, np. width=99999). Przegladarka na komputerze mowi na wszystko "tak",
+   wiec YouTube jej nie wierzy i ucina wysokie jakosci. Odpowiadamy tak jak telewizor: do 8K i 120 klatek. */
+function klPyt(){
+  var e=window.MediaSource;if(klPyt.b||!e||!e.isTypeSupported)return;klPyt.b=1;var t=e.isTypeSupported,n={width:7680,height:4320,framerate:120,bitrate:3e8,channels:8},r={eotf:/^(bt709|smpte2084|arib-std-b67)$/i,cryptoblockformat:/^subsample$/i,"decode-to-texture":/^(true|false)$/i,experimental:/^allowed$/i,tunnelmode:/^false$/i};
+  e.isTypeSupported=function(o){var a=/;\s*([\w-]+)\s*=\s*"?([^;"]*)"?/g,i;for(o=String(o);i=a.exec(o);){var u=i[1].toLowerCase();if(n[u]&&!(+i[2]<=n[u])||r[u]&&!r[u].test(i[2]))return!1}return t.call(e,o)};
+}
+function klKod(e){if(window.__N1TR0_CFG__)return e;klPyt();if("auto"!==e)return e;klKod.avc=!1;try{klKodTest();var t=localStorage.getItem("kadr-kodek");return klKod.avc="avc"===t,t||e}catch(t){return e}}
+klKod.duze={};
+function klDuze(e){ // karta umie tylko H.264 (do 1080p): wyzsze jakosci odkladamy na bok, wlaczy je dopiero reczny wybor
+  if(!klKod.avc)return!0;var t=e.streamingData?e:e.playerResponse||{},n=(t.videoDetails||{}).videoId,r=((t.streamingData||{}).adaptiveFormats||[]).filter(function(e){return parseInt(e.qualityLabel,10)>1080}),o=r.filter(function(e){return/vp0?9/.test(e.mimeType)});
+  if(n&&r.length&&!klKod.duze[n]){var a=Object.keys(klKod.duze);a.length>7&&delete klKod.duze[a[0]],klKod.duze[n]=o.length?o:r}return!0;
+}
 function klKodTest(){
   var e=navigator.mediaCapabilities;if(klKodTest.b||!e||!e.decodingInfo)return;klKodTest.b=1;
   Promise.all(["av01.0.08M.08","vp09.00.41.08","avc1.640028"].map(function(t,n){return e.decodingInfo({type:"media-source",video:{contentType:"video/"+(2===n?"mp4":n?"webm":"mp4")+'; codecs="'+t+'"',width:1920,height:1080,bitrate:4e6,framerate:30}}).then(function(e){return!!(e.supported&&e.powerEfficient)},function(){return!1})})).then(function(e){

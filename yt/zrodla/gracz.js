@@ -34,9 +34,23 @@ function kgBtns(){
   return n.concat(e.btns);
 }
 function kgPause(){var e=kgV();e&&(e.paused?kgCall("playVideo"):kgCall("pauseVideo"));setTimeout(kgDraw,120)}
-function kgQ(e){KG.gr=Date.now()+6e3,kgCall("setPlaybackQualityRange",[e,e])} // przy zmianie jakosci film wczytuje sie na nowo, pasek ma zostac
+/* Limit jakosci automatycznej: obraz wiekszy niz ekran tylko grzeje procesor. Reczny wybor ma pierwszenstwo. */
+function kgMax(){var e=nt("kadrMax");if("ekran"!==e)return"none"===e&&klKod.avc?"hd1080":e;var t=Math.min(screen.width,screen.height)*(window.devicePixelRatio||1);return t<=800?"hd720":t<=1200||klKod.avc?"hd1080":t<=1500?"hd1440":"none"}
+function kgLimit(){
+  if(!/^(WATCH|SHORTS)/.test(klSig()))return;var e=kgCall("getPlayerState");if(1!==e&&2!==e&&3!==e)return;
+  var t=(kgCall("getVideoData")||{}).video_id,n=nt("forceHighResVideo")?"none":kgMax();if(!t||KG.lk===t+n)return;
+  var r=kgCall("getPreferredQuality"),o=KG.cap&&KG.cap.v===t&&KG.cap.q===r;KG.lk=t+n;if("auto"!==r&&!o)return; // ktos juz wybral jakosc
+  "none"===n?(KG.cap=null,o&&kgCall("setPlaybackQualityRange",["auto","auto"])):(KG.cap={v:t,q:n},kgCall("setPlaybackQualityRange",["tiny",n]));
+}
+function kgQ(e){
+  var t=kgV(),n=(kgCall("getVideoData")||{}).video_id,r=/^(highres|hd2880|hd2160|hd1440)$/.test(e),o=klKod.duze[n];KG.gr=Date.now()+6e3;
+  if(klKod.avc&&o&&r!==(KG.moc===n)){ // inny format: ten sam film od tej samej chwili, z danych, ktore juz sa
+    var a;try{a=JSON.parse(JSON.stringify(kgCall("getPlayerResponse"))),a.streamingData.adaptiveFormats=a.streamingData.adaptiveFormats.filter(function(e){return!(parseInt(e.qualityLabel,10)>1080)}).concat(r?o:[])}catch(e){return}
+    KG.moc=r?n:"",KG.gr+=6e3,kgCall("loadVideoByPlayerVars",[{videoId:n,video_id:n,raw_player_response:a,start:Math.floor(t&&t.currentTime||0)}])}
+  KG.cap=null,kgCall("setPlaybackQualityRange",[e,e]),"auto"===e&&(KG.lk="",setTimeout(kgLimit,300));
+} // przy zmianie jakosci film wczytuje sie na nowo, pasek ma zostac
 function kgQs(){ // jakosci z danych filmu; lista z odtwarzacza bywa ucieta do 480p
-  var e=["highres","hd2880","hd2160","hd1440","hd1080","hd720","large","medium","small","tiny"],t={},n=((kgCall("getPlayerResponse")||{}).streamingData||{}).adaptiveFormats||[];
+  var e=["highres","hd2880","hd2160","hd1440","hd1080","hd720","large","medium","small","tiny"],t={},n=((kgCall("getPlayerResponse")||{}).streamingData||{}).adaptiveFormats||[];klKod.avc&&(n=n.concat(klKod.duze[(kgCall("getVideoData")||{}).video_id]||[]));
   function r(e,n){e&&"auto"!==e&&!/premium/i.test(n||"")&&(!t[e]||parseInt((n||"").split("p")[1],10)>(parseInt(t[e].split("p")[1],10)||0))&&(t[e]=n||e)}
   n.forEach(function(e){e.qualityLabel&&r(e.quality,e.qualityLabel)}),(kgCall("getAvailableQualityData")||[]).forEach(function(e){t[e.quality]||r(e.quality,e.qualityLabel)});
   return e.filter(function(e){return t[e]}).map(function(e){return{q:e,t:t[e]}});
@@ -44,7 +58,7 @@ function kgQs(){ // jakosci z danych filmu; lista z odtwarzacza bywa ucieta do 4
 function kgList(e){
   var t=[],n=kgV(),r=0;
   if("r"===e)[.5,.75,1,1.25,1.5,1.75,2].forEach(function(e,o){t.push({t:1===e?"Normalna":e+"×",on:n&&n.playbackRate===e,f:function(){n&&(n.playbackRate=e)}}),n&&n.playbackRate===e&&(r=o)});
-  else if("q"===e){var o=kgCall("getPreferredQuality")||"auto",c=kgQs(),l=kgCall("getPlaybackQuality"),f=c.filter(function(e){return e.q===l})[0];t.push({t:"Automatyczna"+("auto"===o&&f?" ("+f.t+")":""),on:"auto"===o,f:function(){kgQ("auto")}}),
+  else if("q"===e){var o=KG.cap&&KG.cap.v===KG.vid?"auto":kgCall("getPreferredQuality")||"auto",c=kgQs(),l=kgCall("getPlaybackQuality"),f=c.filter(function(e){return e.q===l})[0];t.push({t:"Automatyczna"+("auto"===o&&f?" ("+f.t+")":""),on:"auto"===o,f:function(){kgQ("auto")}}),
     c.forEach(function(e){e.q===o&&(r=t.length),t.push({t:e.t,on:e.q===o,f:function(){kgQ(e.q)}})})}
   else{kgCall("loadModule",["captions"]);var a=kgCall("getOption",["captions","tracklist",{includeAsr:!0}])||[],i=kgCall("getOption",["captions","track"])||{},u=kgCall("isSubtitlesOn");
     t.push({t:a.length?"Wyłączone":"Ten film nie ma napisów",on:!u,f:function(){kgCall("setOption",["captions","track",{}])}}),a.forEach(function(e){var n=u&&i.languageCode===e.languageCode&&(i.kind||"")===(e.kind||"");n&&(r=t.length),t.push({t:e.displayName||e.languageName||e.languageCode,on:n,f:function(){kgCall("setOption",["captions","track",e])}})})}
