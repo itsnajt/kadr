@@ -1,7 +1,15 @@
 /* Lekki ekran startowy: wlasna lista na danych YouTube. Stala liczba elementow (jedno duze zdjecie i szesc kart),
    a wszystko poza strona glowna robi prawdziwy YouTube przez swoje wlasne polecenia. */
 var KL={el:null,rows:[],nav:[],row:0,col:0,zone:"cards",shown:!1,sig:null,left:!1,away:0,home:!0,full:!1,menu:!1,bgT:null,bg:"",hold:null,seenAt:0,learn:!0,want:"FEtopics",cur:"",wait:0,store:{},base:-1,reqs:{}};
-function klLite(){return!!(window.__N1TR0_CFG__||window.__KADR_LITE__)} // telewizor albo lekkie okno: mniejsze zdjecia
+function klLite(){return!!(window.__N1TR0_CFG__||window.__KADR_LITE__||screen.width*(window.devicePixelRatio||1)<1500)} // telewizor, lekkie okno albo maly ekran: mniejsze zdjecia
+/* Komputer, format "Automatycznie": gdy karta graficzna nie umie AV1 (albo VP9), bierzemy format, ktory umie. Inaczej film liczy procesor. */
+function klKod(e){if("auto"!==e||window.__N1TR0_CFG__)return e;try{klKodTest();return localStorage.getItem("kadr-kodek")||e}catch(t){return e}}
+function klKodTest(){
+  var e=navigator.mediaCapabilities;if(klKodTest.b||!e||!e.decodingInfo)return;klKodTest.b=1;
+  Promise.all(["av01.0.08M.08","vp09.00.41.08","avc1.640028"].map(function(t,n){return e.decodingInfo({type:"media-source",video:{contentType:"video/"+(2===n?"mp4":n?"webm":"mp4")+'; codecs="'+t+'"',width:1920,height:1080,bitrate:4e6,framerate:30}}).then(function(e){return!!(e.supported&&e.powerEfficient)},function(){return!1})})).then(function(e){
+    var t=e[0]?"":e[1]?"no_av1":e[2]?"avc":"",n=localStorage.getItem("kadr-kodek")||"";if(t===n)return;
+    t?localStorage.setItem("kadr-kodek",t):localStorage.removeItem("kadr-kodek"),"auto"===nt("forceVideoCodec")&&fu(!1)})["catch"](function(){});
+}
 function klOn(){return!!nt("kadrLook")}
 function klText(e){return e?"string"===typeof e?e:e.simpleText||e.content||(e.runs||[]).map(function(e){return e.text||""}).join(""):""}
 function klRun(e){return Fv.getInstance().then(function(t){return t.resolveCommand(e)})}

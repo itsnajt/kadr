@@ -36,11 +36,17 @@ function kgBtns(){
 function kgPause(){var e=kgV();e&&(e.paused?kgCall("playVideo"):kgCall("pauseVideo"));setTimeout(kgDraw,120)}
 function kgOld(){KG.off=KG.vid||"-",kgHide(),kgCls(!1),klSend(38,"ArrowUp")} // do konca tego filmu steruje YouTube
 function kgQ(e){KG.gr=Date.now()+6e3,kgCall("setPlaybackQualityRange",[e,e])} // przy zmianie jakosci film wczytuje sie na nowo, pasek ma zostac
+function kgQs(){ // jakosci z danych filmu; lista z odtwarzacza bywa ucieta do 480p
+  var e=["highres","hd2880","hd2160","hd1440","hd1080","hd720","large","medium","small","tiny"],t={},n=((kgCall("getPlayerResponse")||{}).streamingData||{}).adaptiveFormats||[];
+  function r(e,n){e&&"auto"!==e&&!/premium/i.test(n||"")&&(!t[e]||parseInt((n||"").split("p")[1],10)>(parseInt(t[e].split("p")[1],10)||0))&&(t[e]=n||e)}
+  n.forEach(function(e){e.qualityLabel&&r(e.quality,e.qualityLabel)}),(kgCall("getAvailableQualityData")||[]).forEach(function(e){t[e.quality]||r(e.quality,e.qualityLabel)});
+  return e.filter(function(e){return t[e]}).map(function(e){return{q:e,t:t[e]}});
+}
 function kgList(e){
   var t=[],n=kgV(),r=0;
   if("r"===e)[.5,.75,1,1.25,1.5,1.75,2].forEach(function(e,o){t.push({t:1===e?"Normalna":e+"×",on:n&&n.playbackRate===e,f:function(){n&&(n.playbackRate=e)}}),n&&n.playbackRate===e&&(r=o)});
-  else if("q"===e){var o=kgCall("getPreferredQuality")||"auto";t.push({t:"Automatyczna",on:"auto"===o,f:function(){kgQ("auto")}}),
-    (kgCall("getAvailableQualityData")||[]).forEach(function(e){e.quality&&"auto"!==e.quality&&(e.quality===o&&(r=t.length),t.push({t:e.qualityLabel||e.quality,on:e.quality===o,f:function(){kgQ(e.quality)}}))})}
+  else if("q"===e){var o=kgCall("getPreferredQuality")||"auto",c=kgQs(),l=kgCall("getPlaybackQuality"),f=c.filter(function(e){return e.q===l})[0];t.push({t:"Automatyczna"+("auto"===o&&f?" ("+f.t+")":""),on:"auto"===o,f:function(){kgQ("auto")}}),
+    c.forEach(function(e){e.q===o&&(r=t.length),t.push({t:e.t,on:e.q===o,f:function(){kgQ(e.q)}})})}
   else{kgCall("loadModule",["captions"]);var a=kgCall("getOption",["captions","tracklist",{includeAsr:!0}])||[],i=kgCall("getOption",["captions","track"])||{},u=kgCall("isSubtitlesOn");
     t.push({t:a.length?"Wyłączone":"Ten film nie ma napisów",on:!u,f:function(){kgCall("setOption",["captions","track",{}])}}),a.forEach(function(e){var n=u&&i.languageCode===e.languageCode&&(i.kind||"")===(e.kind||"");n&&(r=t.length),t.push({t:e.displayName||e.languageName||e.languageCode,on:n,f:function(){kgCall("setOption",["captions","track",e])}})})}
   KG.list=t,KG.li=r,KG.lt={r:"Szybkość",q:"Jakość",cc:"Napisy"}[e],kgDraw();
