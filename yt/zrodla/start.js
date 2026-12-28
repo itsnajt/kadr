@@ -1,6 +1,7 @@
 /* Lekki ekran startowy: wlasna lista na danych YouTube. Stala liczba elementow (jedno duze zdjecie i szesc kart),
    a wszystko poza strona glowna robi prawdziwy YouTube przez swoje wlasne polecenia. */
 var KL={el:null,rows:[],nav:[],row:0,col:0,zone:"cards",shown:!1,sig:null,left:!1,away:0,home:!0,full:!1,menu:!1,bgT:null,bg:"",hold:null,seenAt:0,learn:!0,want:"FEtopics",cur:"",wait:0,store:{},base:-1,reqs:{}};
+function klLite(){return!!(window.__N1TR0_CFG__||window.__KADR_LITE__)} // telewizor albo lekkie okno: mniejsze zdjecia
 function klOn(){return!!nt("kadrLook")}
 function klText(e){return e?"string"===typeof e?e:e.simpleText||e.content||(e.runs||[]).map(function(e){return e.text||""}).join(""):""}
 function klRun(e){return Fv.getInstance().then(function(t){return t.resolveCommand(e)})}
@@ -121,11 +122,11 @@ function klCardNew(e,n,r){ // jedna karta: n = numer, r(n, menu) = klikniecie
   t.addEventListener("click",function(){r(n,!1)}),t.addEventListener("contextmenu",function(e){e.preventDefault(),r(n,!0)});return t;
 }
 var KL_PRE=[];function klAhead(e){ // gdy pilot stoi: miniatury, ktore zaraz beda potrzebne
-  clearTimeout(KL.preT),KL.preT=setTimeout(function(){KL_PRE=e.filter(Boolean).slice(0,6).map(function(e){var t=new Image;t.decoding="async",t.src=e.id?klImg(e,window.__N1TR0_CFG__?"hqdefault":"hq720"):e.img;return t})},420);
+  clearTimeout(KL.preT),KL.preT=setTimeout(function(){KL_PRE=e.filter(Boolean).slice(0,6).map(function(e){var t=new Image;t.decoding="async",t.src=e.id?klImg(e,klLite()?"hqdefault":"hq720"):e.img;return t})},420);
 }
 function klCard(e,r,t){ // wypelnienie karty filmem r; t = zaznaczona
   var n="kl-card"+(t?" kl-f":"");e.className!==n&&(e.className=n),e.style.visibility=r?"visible":"hidden";if(e.it===r)return;e.it=r;if(!r)return;
-  var o=r.id?klImg(r,window.__N1TR0_CFG__?"hqdefault":"hq720"):r.img;e.im.style.opacity=0,o?e.im.src=o:e.im.removeAttribute("src"),e.im.className=r.id?"":r.ch?"kl-ava":"kl-fit",e.b.textContent=r.title,e.s.textContent=r.lines[0]||"",e.tag.textContent=r.live?"NA ŻYWO":r.dur,e.tag.className="kl-tag"+(r.live?" kl-live":""),e.tag.style.display=r.live||r.dur?"":"none",e.bar.style.display=r.pct?"":"none",e.fill.style.width=r.pct+"%";
+  var o=r.id?klImg(r,klLite()?"hqdefault":"hq720"):r.img;e.im.style.opacity=0,o?e.im.src=o:e.im.removeAttribute("src"),e.im.className=r.id?"":r.ch?"kl-ava":"kl-fit",e.b.textContent=r.title,e.s.textContent=r.lines[0]||"",e.tag.textContent=r.live?"NA ŻYWO":r.dur,e.tag.className="kl-tag"+(r.live?" kl-live":""),e.tag.style.display=r.live||r.dur?"":"none",e.bar.style.display=r.pct?"":"none",e.fill.style.width=r.pct+"%";
 }
 function klFit(){ // okno nizsze niz 16:9 (np. z paskiem tytulu): caly uklad zmniejszamy, zeby nic na siebie nie wchodzilo
   var e=Math.min(1,innerHeight/(.5625*innerWidth));[KL.el,KG.el].forEach(function(t){if(!t)return;var n=t.style;e<.995?(n.width=100/e+"vw",n.height=100/e+"vh",n.transformOrigin="0 0",n.transform="scale("+e.toFixed(4)+")"):n.width=n.height=n.transform=""});
@@ -162,7 +163,7 @@ function klTabs(){ // gorne menu i pytanie o zamkniecie
 }
 function klBack(e){ // duze zdjecie zmieniamy dopiero, gdy pilot sie zatrzyma
   if(!e)return;var l=e.id||e.img;if(!l)return KL.bg="",void(KL.pic.className=KL.pic2.className="kl-pic");if(KL.bg===l)return;KL.bg=l;
-  var t=e.id?window.__N1TR0_CFG__?["hq720","hqdefault"]:["maxresdefault","hq720","hqdefault"]:["x"],n=new Image;
+  var t=e.id?klLite()?["hq720","hqdefault"]:["maxresdefault","hq720","hqdefault"]:["x"],n=new Image;
   n.onload=function(){if(KL.bg!==l)return;if(n.naturalWidth<=120&&t.length)return void r();var o=KL.pic;KL.pic=KL.pic2,KL.pic2=o,KL.pic.style.backgroundImage='url("'+n.src+'")',KL.pic.className="kl-pic kl-in"+(e.id||e.hd||/i\.ytimg\.com/.test(e.img)?"":" kl-soft"),o.className="kl-pic"},n.onerror=function(){t.length&&KL.bg===l&&r()};
   function r(){n.src=klImg(e,t.shift())}r();
 }

@@ -56,6 +56,7 @@ function kgBuild(){
   KG.pop=kadrEl("kg-pop",null,e),KG.pt=kadrEl("km-ti","",KG.pop),KG.pl=kadrEl("kg-pl",null,KG.pop);
   n.addEventListener("click",function(e){var t=n.getBoundingClientRect(),r=kgState();kgSeek(r.a+(r.b-r.a)*Math.max(0,Math.min(1,(e.clientX-t.left)/t.width)),!0)});
   ["click","mousedown","mouseup","pointerdown","pointerup"].forEach(function(t){e.addEventListener(t,function(e){e.stopPropagation()})});
+  e.addEventListener("click",function(t){t.target!==e&&t.target!==e.firstChild||(KG.list?(KG.list=null,kgDraw()):kgPause(),kgWake())}); // klik w sam obraz = pauza
   klFit();
   document.addEventListener("mousemove",function(e){var t=e.screenX+","+e.screenY;if(KG.ms&&KG.ms!==t&&!KG.on&&kgOk())kgShow("btn");KG.ms=t,KG.on&&kgWake()},!0);
 }
