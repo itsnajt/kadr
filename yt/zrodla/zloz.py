@@ -7,7 +7,7 @@ def css(t):
 W=re.sub(r'(^|[},])N ',r'\1html.kadr-nowy ',css(R('wyglad.css')))
 assert ' N ' not in W and not re.search(r'[},]N ',W)
 f=[base64.b64encode(open(os.path.join(D,n),'rb').read()).decode() for n in('fig-latin.woff2','fig-latin-ext.woff2')]
-js=R('start.js')+R('szukaj.js')+'''
+js=R('start.js')+R('strony.js')+R('szukaj.js')+'''
 var KL_FONT=%s;
 function klFont(){ // Figtree (OFL), tylko potrzebne litery; bez pobierania z sieci
   if(KL.font||!window.FontFace||!document.fonts)return;KL.font=!0;
@@ -19,9 +19,10 @@ function klStart(){
   window.addEventListener("keydown",function(e){!KL.pass&&!kU.on&&klKey(e)&&(KL.eatAt=Date.now(),e.preventDefault(),e.stopImmediatePropagation())},!0);
   window.addEventListener("keypress",function(e){Date.now()-(KL.eatAt||0)<700&&(e.preventDefault(),e.stopImmediatePropagation())},!0);
   window.addEventListener("keyup",function(e){!KL.pass&&(KL.shown||KL.hold)&&(klUp(e),e.keyCode>=37&&e.keyCode<=40||13===e.keyCode)&&(e.preventDefault(),e.stopImmediatePropagation(),KL.eatAt=0)},!0);
-  setInterval(function(){klOn()&&(KL.rows.length||"SEARCH"===KL.cur)&&klSync()},400);
+  setInterval(function(){klOn()&&(KL.rows.length||klOwn()||KP.pend)&&klSync()},400);
   ot("kadrLook",function(e){klLook(),KL.store={},KL.rows=[],KL.full=!1,KL.nav.length&&klReload()});klLook();
   Fv.getInstance().then(function(e){e.setHook("browseEndpoint",function(e,t,n){ // wejscie na strone z dowolnego miejsca YouTube
+    if(kpCan(t)&&Date.now()-KP.skip>1500){if(!/^(WATCH|SHORTS)/.test(klSig())){if(kpOpen(t))return}else KP.pend={cmd:t,at:Date.now()},klSoon()} // z filmu: najpierw YouTube wychodzi z odtwarzacza
     var r=klCmdId(t);if(!r)return e(t,n);
     KL.full&&Date.now()-(KL.fullAt||0)>3e3&&(KL.full=!1,KL.store={},KL.want="",setTimeout(klReload,500)); // YouTube ma te strone w pamieci, wiec prosimy o nowe dane
     if(!KL.full&&klNavHas(r)){var o=KL.want;KL.want=r,KL.learn=!0,KL.seenAt=Date.now(),KL.store[r]?(o!==r||!KL.home)&&(KL.store[r].sig=null,klUse(r)):o!==r&&(KL.home=!1),klSoon()}
