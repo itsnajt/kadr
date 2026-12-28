@@ -4,7 +4,7 @@ ytlr-video-metadata-line span::before,ytlr-line span::before,ytlr-tile-metadata-
 .kl{position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:900;display:none;overflow:hidden;background:#0a0d13;color:#fff;font-family:KadrF,Roboto,Arial,sans-serif;cursor:default;-webkit-user-select:none;user-select:none}
 .kl *{box-sizing:border-box}
 .kadr-start ytlr-app{visibility:hidden!important}
-.kl-pic{position:absolute;right:0;top:0;width:74vw;height:41.7vw;background-size:cover;background-position:50%;opacity:0;transition:opacity .35s}
+.kl-pic{position:absolute;left:26vw;right:0;top:0;height:41.7vw;background-size:cover;background-position:50%;opacity:0;transition:opacity .35s}
 .kl-pic.kl-in{opacity:1}
 .kl-pic.kl-soft{opacity:.22}
 .kl-dim{position:absolute;left:0;top:0;width:100%;height:100%;background-image:linear-gradient(90deg,#0a0d13 26%,rgba(10,13,19,.74) 44%,rgba(10,13,19,.34) 58%,rgba(10,13,19,.1) 70%,rgba(10,13,19,0) 84%),linear-gradient(0deg,#0a0d13 36%,rgba(10,13,19,.5) 48%,rgba(10,13,19,.12) 58%,rgba(10,13,19,0) 68%)}

@@ -123,6 +123,10 @@ function klCard(e,r,t){ // wypelnienie karty filmem r; t = zaznaczona
   var n="kl-card"+(t?" kl-f":"");e.className!==n&&(e.className=n),e.style.visibility=r?"visible":"hidden";if(e.it===r)return;e.it=r;if(!r)return;
   var o=r.id?klImg(r,window.__N1TR0_CFG__?"hqdefault":"hq720"):r.img;e.im.style.opacity=0,o?e.im.src=o:e.im.removeAttribute("src"),e.im.className=r.id?"":r.ch?"kl-ava":"kl-fit",e.b.textContent=r.title,e.s.textContent=r.lines[0]||"",e.tag.textContent=r.live?"NA ŻYWO":r.dur,e.tag.className="kl-tag"+(r.live?" kl-live":""),e.tag.style.display=r.live||r.dur?"":"none",e.bar.style.display=r.pct?"":"none",e.fill.style.width=r.pct+"%";
 }
+function klFit(){ // okno nizsze niz 16:9 (np. z paskiem tytulu): caly uklad zmniejszamy, zeby nic na siebie nie wchodzilo
+  var e=Math.min(1,innerHeight/(.5625*innerWidth));[KL.el,KG.el].forEach(function(t){if(!t)return;var n=t.style;e<.995?(n.width=100/e+"vw",n.height=100/e+"vh",n.transformOrigin="0 0",n.transform="scale("+e.toFixed(4)+")"):n.width=n.height=n.transform=""});
+}
+window.addEventListener("resize",function(){klFit(),KL.shown&&klDraw()});
 function klBuild(){
   if(KL.el||!document.body)return;
   var e=KL.el=kadrEl("kl");KL.pic=kadrEl("kl-pic",null,e),KL.pic2=kadrEl("kl-pic",null,e),kadrEl("kl-dim",null,e);
@@ -133,7 +137,7 @@ function klBuild(){
   KL.ask=kadrEl("kl-ask",null,e);var r=kadrEl("kl-ask-in",null,KL.ask);kadrEl("kl-ask-h","Zamknąć YouTube?",r);KL.askB=["Zostań","Zamknij"].map(function(e,t){var n=kadrEl("kl-btn",e,r);return n.addEventListener("click",function(){KL.askI=t,klKey({keyCode:13})}),n});
   e.addEventListener("wheel",function(e){KL.wheel&&Date.now()-KL.wheel<220||(KL.wheel=Date.now(),klMove(Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX>0?39:37:e.deltaY>0?40:38))});
   ["click","mousedown","mouseup","pointerdown","pointerup"].forEach(function(t){e.addEventListener(t,function(e){e.stopPropagation()})});
-  document.body.appendChild(e),klNavBuild();
+  document.body.appendChild(e),klNavBuild(),klFit();
 }
 function klNavBuild(){KL.navIn&&(KL.navIn.textContent="",KL.navEls=KL.nav.map(function(e,t){var n=kadrEl("kl-tab",e.t,KL.navIn);return n.addEventListener("click",function(){KL.zone="nav",KL.navI=t,klDraw(),klGo()}),n}))}
 function klDraw(){
