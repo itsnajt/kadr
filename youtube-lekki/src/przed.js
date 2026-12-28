@@ -1,2 +1,2 @@
 window.__KADR_LITE__=1;window.__YOUTUBE_PLATFORM__='vidaa';
-    try{var k='ytaf-configuration';if(!localStorage.getItem(k))localStorage.setItem(k,JSON.stringify({n1troUiMode:'memory',forcePreviews:'force_off',enableTrackingBlock:true,removeBlackBorders:false,upgradeThumbnails:false,shortcut_key_0:'config_menu'}));}catch(e){}
+    try{var k='ytaf-configuration';if(!localStorage.getItem(k))localStorage.setItem(k,JSON.stringify({n1troUiMode:'memory',forcePreviews:'force_off',enableTrackingBlock:true,removeBlackBorders:false,upgradeThumbnails:false,shortcut_key_0:'yt_settings'}));}catch(e){}

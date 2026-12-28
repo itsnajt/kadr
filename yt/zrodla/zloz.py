@@ -20,6 +20,7 @@ function klStart(){
   window.addEventListener("keypress",function(e){Date.now()-(KL.eatAt||0)<700&&(e.preventDefault(),e.stopImmediatePropagation())},!0);
   window.addEventListener("keyup",function(e){if(!KL.pass&&KG.eat[e.keyCode])return delete KG.eat[e.keyCode],e.preventDefault(),e.stopImmediatePropagation();!KL.pass&&(KL.shown||KL.hold)&&(klUp(e),e.keyCode>=37&&e.keyCode<=40||13===e.keyCode)&&(e.preventDefault(),e.stopImmediatePropagation(),KL.eatAt=0)},!0);
   setInterval(function(){klOn()&&(KL.rows.length||klOwn()||KP.pend||KL.acc)&&klSync(),kgTick(),kgLimit()},400);
+  ["removeGlobalShorts","removeLiveVideos","kadrBezMuzyki","kadrBezFilmow","kadrBezGier","kadrBezPodcastow","kadrBezReszty"].forEach(function(e){ot(e,function(){KL.allNav&&klNav(KL.allNav);var t=kpIs();t&&"opts"===t.kind&&(t.navI=KL.nav.map(function(e){return!!(e.cmd||{}).applicationSettingsEndpoint}).indexOf(!0),KL.navI=t.navI,klDraw());KL.store={}})});
   ot("kadrLook",function(e){klLook(),KL.store={},KL.rows=[],KL.full=!1,KL.nav.length&&klReload()});klLook();
   Fv.getInstance().then(function(e){e.setHook("browseEndpoint",function(e,t,n){ // wejscie na strone z dowolnego miejsca YouTube
     if(kpCan(t)&&Date.now()-KP.skip>1500){if(!/^(WATCH|SHORTS)/.test(klSig())){if(kpOpen(t))return}else KP.pend={cmd:t,at:Date.now()},klSoon()} // z filmu: najpierw YouTube wychodzi z odtwarzacza

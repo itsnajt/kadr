@@ -253,7 +253,7 @@ function kmShow(e,t){
 function kmDraw(){KM.els.forEach(function(e,t){e.className="km-b"+(t===KM.i?" kl-f":"")});var e=KM.els[KM.i],t=KM.box.offsetHeight-KM.win.clientHeight;KM.box.style.transform=t>2&&e?"translate3d(0,"+-Math.round(Math.max(0,Math.min(t,(KM.i+.5)*e.offsetHeight-KM.win.clientHeight/2)))+"px,0)":""}
 function kmClose(){KM.list=null,KM.el&&(KM.el.style.display="none")}
 function kmRun(){
-  var e=KM.list[KM.i],t=KM.it;if(!e||!e.cmd)return;kmClose();
+  var e=KM.list[KM.i],t=KM.it;if(!e||!e.cmd&&!e.f)return;kmClose();if(e.f)return e.f();
   if(kpOpen(e.cmd))return;
   if(!e.srv)return klLeave(e.cmd,!e.cmd.watchEndpoint);
   klRun(e.cmd),klSoon();

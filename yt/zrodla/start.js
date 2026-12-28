@@ -93,7 +93,7 @@ function klTrim(e,o){ // schowana strona YouTube dostaje tylko kilka kafelkow, z
 function klData(e){ // wywolywane dla kazdej odpowiedzi YouTube, po usunieciu reklam
   if(!e||"object"!=typeof e)return e;
   try{
-    if(Array.isArray(e.items)&&e.items.some(function(e){return e&&e.guideSectionRenderer})){var t=[];e.items.concat(e.footer||[]).forEach(function n(e){e&&"object"==typeof e&&(e.guideEntryRenderer?t.push(e.guideEntryRenderer):Object.keys(e).forEach(function(t){/^(guideSectionRenderer|items|\d+)$/.test(t)&&n(e[t])}))}),klNav(t)}
+    if(Array.isArray(e.items)&&e.items.some(function(e){return e&&e.guideSectionRenderer})){var t=[];e.items.concat(e.footer||[]).forEach(function n(e){e&&"object"==typeof e&&(e.guideEntryRenderer?t.push(e.guideEntryRenderer):Object.keys(e).forEach(function(t){/^(guideSectionRenderer|items|\d+)$/.test(t)&&n(e[t])}))}),klNav(t),klMenuBez(e.items)}
     if(e.currentVideoEndpoint&&e.contents&&e.contents.singleColumnWatchNextResults&&!KL.own)try{kgNext(e)}catch(e){Io.warn("Film:",e)}
     if(KL.own)return e;
     var r=((e.contents||{}).tvBrowseRenderer||{}).content;if(!r)return e;
@@ -128,9 +128,16 @@ function klOpen(e){ // dzial z gornego menu: z pamieci od razu, inaczej czekamy 
   var t=klId(e.id);KL.want=t,KL.learn=!0,KL.seenAt=Date.now();if(!klUse(t))KL.wait=Date.now(),KL.navHome=KL.navI,klDraw();else KL.store[t].sig=KL.sig=null;
   klRun(e.cmd),klSoon(),setTimeout(klSync,2600);
 }
+/* Dzialy, ktorych nie chcemy w menu (opcje "Ukryj ..."). */
+function klZbedny(e){
+  var t=e.navigationEndpoint||{},n=(t.browseEndpoint||{}).browseId||"";if(t.reelWatchEndpoint||/SHORTS/.test((e.icon||{}).iconType||""))return!!nt("removeGlobalShorts");
+  if(!/^FEtopics_/.test(n))return!1;var r={music:"kadrBezMuzyki",live:"removeLiveVideos",movies:"kadrBezFilmow",gaming:"kadrBezGier",podcasts:"kadrBezPodcastow"}[n.slice(9)]||"kadrBezReszty";return!!nt(r);
+}
+function klMenuBez(e){(e||[]).forEach(function(e){var t=(e||{}).guideSectionRenderer;t&&Array.isArray(t.items)&&(t.items=t.items.filter(function(e){return!e||!e.guideEntryRenderer||!klZbedny(e.guideEntryRenderer)}))})}
 function klNav(e){
+  KL.allNav=e,e=e.filter(function(e){return!klZbedny(e)});
   var t=e.map(function(e){var t=e.navigationEndpoint||{},n=(t.browseEndpoint||{}).browseId||"";return{t:klText(e.formattedTitle)||klText(e.title),cmd:t,icon:(e.icon||{}).iconType||"",id:klId(n),search:!!t.searchEndpoint}}).filter(function(e){return e.t&&"undefined"!==typeof e.cmd&&Object.keys(e.cmd).length});
-  t.length&&(t.push({t:"Konto",id:"",acc:!0},{t:"Zwykły YouTube",id:"",full:!0}),KL.nav=t,KL.navI=KL.navHome=Math.max(0,t.map(function(e){return e.id}).indexOf(KL.cur||"FEtopics")),KL.el&&klNavBuild(),klDraw());
+  t.length&&(t.push({t:"Konto",id:"",acc:!0}),KL.nav=t,KL.navI=KL.navHome=Math.max(0,t.map(function(e){return e.id}).indexOf(KL.cur||"FEtopics")),KL.el&&klNavBuild(),klDraw());
 }
 function klSig(){var e=/WEB_PAGE_TYPE_(\w+)/.exec(document.body?document.body.className:""),t=location.hash,n=/[?&]c=([^&]+)/.exec(t);return(e?e[1]:"")+"|"+t.replace(/^#/,"").replace(/[?&].*/,"")+(n?"?"+n[1]:"")}
 function klImg(e,t){return e.id?"https://i.ytimg.com/vi/"+e.id+"/"+t+".jpg":e.img}
