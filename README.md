@@ -36,3 +36,7 @@ Kopia projektu [N1TR00C-n1tr0-247ad](https://github.com/N1TR00C/N1TR00C-n1tr0-24
 ## youtube-komputer
 
 Mała przeglądarka na Windows, która otwiera youtube.com/tv ze skryptem z `yt/`. Budowanie: skopiuj `yt/userScript.js` i `yt/LICENSE` do `youtube-komputer`, potem `npx @electron/packager youtube-komputer "YouTube TV" --platform=win32 --arch=x64 --electron-version=45.8.2 --icon=youtube-komputer/icon.ico`. GPL-3.0.
+
+## YouTube TV na komputer (Windows)
+
+Gotowa paczka: [Releases](https://github.com/itsnajt/kadr/releases/latest). Rozpakuj cały folder i uruchom `YouTube TV.exe`. Źródła: `youtube-komputer/` (okno) i `yt/` (skrypt). Projekt nieoficjalny, licencja GPL-3.0.

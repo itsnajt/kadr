@@ -1,6 +1,10 @@
-YouTube TV - prosta przegladarka na jedna strone (youtube.com/tv) ze skryptem bez reklam.
-Projekt nieoficjalny, niezwiazany z YouTube. Licencja GPL-3.0 (plik LICENSE).
+YouTube TV - okno na komputer z telewizyjna wersja YouTube (youtube.com/tv) i skryptem Better YouTube.
+Projekt nieoficjalny, niezwiazany z YouTube ani Google. Licencja GPL-3.0 (plik LICENSE-GPL-3.0.txt).
 Skrypt: NicholasBly/youtube-webos, N1TR00C-n1tr0-247ad, webwurm/vidaa-ytb; opcje na wzor reisxd/TizenTube.
-Kod: https://github.com/itsnajt/kadr (folder youtube-komputer)
+Kod: https://github.com/itsnajt/kadr (foldery youtube-komputer i yt)
 
-Strzalki = ruch, Enter = OK, Esc = wstecz, 0 = opcje, F11 = pelny ekran, F5 = od nowa
+Uruchomienie: rozpakuj caly folder i wlacz "YouTube TV.exe". Nic sie nie instaluje.
+Nowe wersje wygladu i opcji pobieraja sie same przy starcie.
+
+Strzalki = ruch, Enter = OK (przytrzymaj = menu filmu), Esc = wstecz, 0 = opcje, F11 = pelny ekran, F5 = od nowa
+Myszka: lewy przycisk = wybierz, prawy = menu filmu, kolko = przewijanie
