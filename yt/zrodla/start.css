@@ -10,7 +10,7 @@ ytlr-video-metadata-line span::before,ytlr-line span::before,ytlr-tile-metadata-
 .kl-dim{position:absolute;left:0;top:0;width:100%;height:100%;background-image:linear-gradient(90deg,#0a0d13 26%,rgba(10,13,19,.74) 44%,rgba(10,13,19,.34) 58%,rgba(10,13,19,.1) 70%,rgba(10,13,19,0) 84%),linear-gradient(0deg,#0a0d13 36%,rgba(10,13,19,.5) 48%,rgba(10,13,19,.12) 58%,rgba(10,13,19,0) 68%)}
 .kl-nav{position:absolute;left:50%;top:2.3vw;max-width:92vw;transform:translateX(-50%);padding:.42vw;border-radius:2.3vw;overflow:hidden;white-space:nowrap;background:rgba(32,38,52,.86);box-shadow:inset 0 0 0 .08vw rgba(255,255,255,.2),inset 0 .1vw 0 rgba(255,255,255,.26)}
 .kl-nav-in{display:inline-block;transition:transform .18s}
-.kl-tab{display:inline-block;height:3.1vw;line-height:3.1vw;padding:0 1.12vw;border-radius:1.55vw;font-size:1.22vw;font-weight:500;color:#e6eaf2}
+.kl-tab{display:inline-block;height:3.1vw;line-height:3.1vw;padding:0 .92vw;border-radius:1.55vw;font-size:1.22vw;font-weight:500;color:#e6eaf2}
 .kl-tab.kl-cur{background:rgba(255,255,255,.16)}
 .kl-tab.kl-f{background:#fff;color:#0a0d13}
 .kl-info{position:absolute;left:5vw;top:9.9vw;width:42vw}

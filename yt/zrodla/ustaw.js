@@ -17,7 +17,7 @@ function koOpen(e){
   KP.st=[n],kpShow(n);
   klPost("account/get_setting",{},function(e){
     if(-1===KP.st.indexOf(n))return;var t=0;
-    ((e||{}).items||[]).forEach(function(e){var r=e.settingCategoryCollectionRenderer;if(!r||"KADR"===r.categoryId)return;var o=(r.items||[]).map(koYt).filter(Boolean);o.length&&n.cats.push({t:klText(r.title)||"Ogólne",d:"",g:t++?"":"YouTube",o:o})});
+    ((e||{}).items||[]).forEach(function(e){var r=e.settingCategoryCollectionRenderer;if(!r||"KADR"===r.categoryId)return;var o=(r.items||[]).map(koYt).filter(Boolean);t||o.unshift({t:"Zmień konto",d:"Przełącza na inne konto albo dodaje nowe. Logowanie odbywa się na ekranie YouTube.",v:"Wybierz",acc:!0,cmd:{}});o.length&&n.cats.push({t:klText(r.title)||"Ogólne",d:"",g:t++?"":"YouTube",o:o})});
     n.cats.push({t:"Zwykłe ustawienia",d:"Otwiera ustawienia w układzie YouTube",g:t?"":"YouTube",all:!0}),kpIs()===n&&klDraw()});
   return!0;
 }
@@ -49,6 +49,7 @@ function koPress(e){ // OK: kategoria, przelacznik albo polecenie YouTube
   var t=kpIs(),n=t.cats[t.c],r=koRows(t)[t.r];
   if("head"===KL.zone)return n.all?koNative(""):(KL.zone="cards",klDraw());
   if(!r)return;if(!n.o)return kadrChange(r,e||1),klDraw();
+  if(r.acc)return klAccount();
   if(r.sw)return r.on=!r.on,klRun(r.on?r.yes:r.no),klDraw();
   if(r.info)return;if(!r.cmd)return koNative(r.id);
   if(r.cmd.applicationHelpEndpoint||r.cmd.privacyAndTermsEndpoint)return koNative(r.id);

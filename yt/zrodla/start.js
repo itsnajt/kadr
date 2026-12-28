@@ -109,7 +109,7 @@ function klOpen(e){ // dzial z gornego menu: z pamieci od razu, inaczej czekamy 
 }
 function klNav(e){
   var t=e.map(function(e){var t=e.navigationEndpoint||{},n=(t.browseEndpoint||{}).browseId||"";return{t:klText(e.formattedTitle)||klText(e.title),cmd:t,icon:(e.icon||{}).iconType||"",id:klId(n),search:!!t.searchEndpoint}}).filter(function(e){return e.t&&"undefined"!==typeof e.cmd&&Object.keys(e.cmd).length});
-  t.length&&(t.push({t:"Zwykły YouTube",id:"",full:!0}),KL.nav=t,KL.navI=KL.navHome=Math.max(0,t.map(function(e){return e.id}).indexOf(KL.cur||"FEtopics")),KL.el&&klNavBuild(),klDraw());
+  t.length&&(t.push({t:"Konto",id:"",acc:!0},{t:"Zwykły YouTube",id:"",full:!0}),KL.nav=t,KL.navI=KL.navHome=Math.max(0,t.map(function(e){return e.id}).indexOf(KL.cur||"FEtopics")),KL.el&&klNavBuild(),klDraw());
 }
 function klSig(){var e=/WEB_PAGE_TYPE_(\w+)/.exec(document.body?document.body.className:""),t=location.hash,n=/[?&]c=([^&]+)/.exec(t);return(e?e[1]:"")+"|"+t.replace(/^#/,"").replace(/[?&].*/,"")+(n?"?"+n[1]:"")}
 function klImg(e,t){return e.id?"https://i.ytimg.com/vi/"+e.id+"/"+t+".jpg":e.img}
@@ -176,7 +176,8 @@ function klSend(e,t){ // klawisz dla YouTube pod spodem
 function klPopup(){for(var e=document.querySelectorAll("ytlr-overlay-section-renderer,ytlr-overlay-panel-renderer,ytlr-overlay-two-panel-renderer,ytlr-engagement-panel-section-list-renderer,ytlr-animated-overlay,ytlr-dialog,ytlr-dialog-renderer,ytlr-dialog-layout-renderer,ytlr-modal-dialog-renderer,ytlr-modal-overlay-renderer"),t=0,n=0;n<e.length;n++){var r=e[n].getBoundingClientRect();r.width>40&&r.height>40&&!e[n].closest(".zylon-hidden,[hidden]")&&t++}return t}
 function klSync(){ // czy jestesmy na stronie, ktora rysujemy sami
   if(!klOn()||KL.full||!document.body)return klShow(!1);
-  var e=klSig();if(KP.pend){if(Date.now()-KP.pend.at>9e3)KP.pend=null;else if(/^BROWSE\|.*browse/.test(e)){var a=KP.pend;KP.pend=null;return void(kpOpen(a.cmd,{nat:!0})&&klSoon())}}
+  var e=klSig();if(KL.acc&&klAccSync(e))return klShow(!1);
+  if(KP.pend){if(Date.now()-KP.pend.at>9e3)KP.pend=null;else if(/^BROWSE\|.*browse/.test(e)){var a=KP.pend;KP.pend=null;return void(kpOpen(a.cmd,{nat:!0})&&klSoon())}}
   if(!KL.rows.length&&!klOwn())return klShow(!1);if(!(klOwn()&&e===KL.sig)&&/^(WATCH|SEARCH|SHORTS|ACCOUNT_SELECTOR|SETTINGS)/.test(e))return KL.wait=0,KL.away&&(KL.left=!0),klShow(!1);
   if(KL.wait){if(Date.now()-KL.wait<2500)return;return klNative()} // dane nie przyszly: prawdziwy YouTube
   if(KL.learn&&KL.home&&e!==KL.sig){var t=Date.now()-KL.seenAt;if(null===KL.sig&&t<450)return;(null===KL.sig||t<2500)&&(KL.sig=KL.store[KL.cur].sig=e)}
@@ -203,7 +204,21 @@ function klReload(){var e=document.querySelector(q)||document.body;e.dispatchEve
 function klFull(){KL.full=!0,KL.fullAt=Date.now(),KL.store={},KL.rows=[],klShow(!1),klReload()} // zwykly uklad az do nastepnego wejscia na strone z menu
 function klMore(){var t=klItem();t&&t.more&&!kmOpen(t)&&klMoreOld(t)}
 function klMoreOld(t){(KL.menu=!0,klShow(!1),klRun(t.more),setTimeout(function(){KL.menu&&klPopup()<=Math.max(0,KL.base)&&!document.querySelector("yt-unified-overlay-stage .zylon-focus")&&(KL.menu=!1,klSync())},1800))} // prawdziwe menu filmu: na pozniej, nie interesuje mnie, kanal...
-function klGo(){var e=KL.nav[KL.navI];e&&(e.full?klFull():e.search?kfOpen():kpCan(e.cmd)?kpOpen(e.cmd,{nav:KL.navI}):e.cmd.applicationSettingsEndpoint&&koOpen()?0:e.id===KL.cur?(KL.zone="cards",klDraw()):e.id?klOpen(e):klLeave(e.cmd,!0))}
+/* Zmiana konta: ekran wyboru i logowanie robi YouTube, my tylko go otwieramy i potem bierzemy dane nowego konta. */
+function klAccount(){
+  KL.acc=1,KL.accAt=Date.now(),KL.zone="cards",klShow(!1);
+  klRun({requestAccountSelectorCommand:{identityActionContext:{eventTrigger:"ACCOUNT_EVENT_TRIGGER_STANDARD",nextEndpoint:{browseEndpoint:{browseId:"FEtopics"}}}}}),klSoon();
+}
+function klAccSync(e){ // true = trwa wybor konta, niczego nie zaslaniamy
+  var t=/^(ACCOUNT_SELECTOR|WELCOME|SIGN_IN)/.test(e)||klPopup()>Math.max(0,KL.base);
+  if(t){ // dane poprzedniego konta znikaja od razu
+    if(1===KL.acc)KL.acc=2,KL.store={},KL.rows=[],KP.st=[],KL.cur="",KL.want="FEtopics",KL.left=!1,KL.away=0,KL.base=-1,KL.reqs={},KL.req=null,KG.next=null,KF.sug=[],KF.q="",KF.done="";
+    return!0;
+  }
+  if(1===KL.acc){if(Date.now()-KL.accAt<4e3)return!0;KL.acc=0;return!1} // ekran sie nie otworzyl
+  KL.acc=0,KL.home=!0,KL.learn=!0,KL.seenAt=Date.now(),setTimeout(function(){KL.rows.length&&KL.req||klReload()},900);return!0;
+}
+function klGo(){var e=KL.nav[KL.navI];e&&(e.acc?klAccount():e.full?klFull():e.search?kfOpen():kpCan(e.cmd)?kpOpen(e.cmd,{nav:KL.navI}):e.cmd.applicationSettingsEndpoint&&koOpen()?0:e.id===KL.cur?(KL.zone="cards",klDraw()):e.id?klOpen(e):klLeave(e.cmd,!0))}
 function klMove(e){
   var t=KL.rows[KL.row],n=t?t.items.length:1;
   if(kpIs()&&null!==kpMove(e))return klDraw();
@@ -215,6 +230,7 @@ function klMove(e){
 }
 function klKey(e){
   var t=e.keyCode,n=27===t||8===t||461===t||10009===t||166===t;
+  if(n&&2===KL.acc&&/^ACCOUNT_SELECTOR/.test(klSig())&&!klPopup()&&!document.querySelector("yt-unified-overlay-stage .zylon-focus"))return e.repeat||klRun(klHome().cmd),!0; // rezygnacja ze zmiany konta (YouTube zamknalby aplikacje)
   if(KL.menu&&n)return setTimeout(function(){klPopup()>Math.max(0,KL.base)||(KL.menu=!1,klSync())},700),!1;
   if(!KL.shown&&n&&klOn()&&!KL.full&&!Wl()&&KL.store.FEtopics&&document.querySelector("ytlr-guide-response.zylon-focus")&&!/^WATCH/.test(klSig()))return klOpen(klHome()),!0; // drugie "wstecz" z szukania lub dzialu: strona glowna
   if(!KL.shown||Wl())return!1;
