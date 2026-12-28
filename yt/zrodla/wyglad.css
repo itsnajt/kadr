@@ -63,7 +63,11 @@ N ytlr-compact-link-renderer,N ytlr-toggle-item,N ytlr-setting-action-renderer,N
 N ytlr-compact-link-renderer.zylon-focus{background-color:#fff!important}
 N ytlr-compact-link-renderer.zylon-focus yt-formatted-string,N ytlr-compact-link-renderer.zylon-focus yt-icon{color:#0a0d13!important}
 /* szukanie */
-N yt-keyboard-key{border-radius:1.2rem!important}
+N yt-keyboard-key,N yt-keyboard-key *{font-family:KadrF,Roboto,Arial,sans-serif!important}
+N yt-keyboard-key{border-radius:1.2rem!important;color:#e6eaf2!important}
+N yt-keyboard-key-list yt-keyboard-key:not(.zylon-focus){background-color:rgba(255,255,255,.15)!important;box-shadow:inset 0 0 0 .07rem rgba(255,255,255,.2)}
+N yt-keyboard-key.zylon-focus,N yt-focus-container.zylon-focus>yt-keyboard-key-container.zylon-focus>yt-keyboard-key{background-color:#fff!important;color:#0a0d13!important}
+N ytlr-search-text-box ytlr-text-box *{font-family:KadrF,Roboto,Arial,sans-serif!important}
 N ytlr-search-bar,N ytlr-search-text-box{border-radius:2.2rem!important}
 N ytlr-search-text-box,N ytlr-search-text-box ytlr-text-box{background-color:#1b2232!important}
 N ytlr-search-text-box ytlr-text-box{border-radius:2.2rem!important}

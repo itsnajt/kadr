@@ -1,6 +1,6 @@
 /* Lekki ekran startowy: wlasna lista na danych YouTube. Stala liczba elementow (jedno duze zdjecie i szesc kart),
    a wszystko poza strona glowna robi prawdziwy YouTube przez swoje wlasne polecenia. */
-var KL={el:null,rows:[],nav:[],row:0,col:0,zone:"cards",shown:!1,sig:null,left:!1,away:0,home:!0,full:!1,menu:!1,bgT:null,bg:"",hold:null,seenAt:0,learn:!0,want:"FEtopics",cur:"",wait:0,store:{},base:-1};
+var KL={el:null,rows:[],nav:[],row:0,col:0,zone:"cards",shown:!1,sig:null,left:!1,away:0,home:!0,full:!1,menu:!1,bgT:null,bg:"",hold:null,seenAt:0,learn:!0,want:"FEtopics",cur:"",wait:0,store:{},base:-1,reqs:{}};
 function klOn(){return!!nt("kadrLook")}
 function klText(e){return e?"string"===typeof e?e:e.simpleText||e.content||(e.runs||[]).map(function(e){return e.text||""}).join(""):""}
 function klRun(e){return Fv.getInstance().then(function(t){return t.resolveCommand(e)})}
@@ -8,12 +8,12 @@ function klLockup(e){ // nowszy zapis kafelka
   var t=(e.rendererContext||{}).commandContext||{},n=(t.onTap||{}).innertubeCommand,r=(e.metadata||{}).lockupMetadataViewModel||{},o=klText(r.title),a=(e.contentImage||{}).thumbnailViewModel||(((e.contentImage||{}).collectionThumbnailViewModel||{}).primaryThumbnail||{}).thumbnailViewModel||{};
   if(!n||!o)return null;
   var i=t.onLongPress,u=((a.image||{}).sources||[]).slice(-1)[0],d={cmd:n,more:i&&(i.innertubeCommand||i),title:o,lines:[],img:u&&u.url||"",dur:"",live:!1,pct:0,id:""};
-  (((r.metadata||{}).contentMetadataViewModel||{}).metadataRows||[]).forEach(function(e){var t=(e.metadataParts||[]).map(function(e){return klText(e.text).trim()}).filter(Boolean).join(" • ");t&&d.lines.push(t)});
+  (((r.metadata||{}).contentMetadataViewModel||{}).metadataRows||[]).forEach(function(e){var t=(e.metadataParts||[]).map(function(e){return klText(e.text).trim()}).filter(Boolean).join(" · ");t&&d.lines.push(t)});
   (a.overlays||[]).forEach(function(e){
     var t=e.thumbnailBottomOverlayViewModel||{},n=(t.progressBar||{}).thumbnailOverlayProgressBarViewModel||e.thumbnailOverlayProgressBarViewModel;n&&(d.pct=n.startPercent||0);
     (t.badges||[]).concat((e.thumbnailOverlayBadgeViewModel||{}).thumbnailBadges||[]).forEach(function(e){var t=e.thumbnailBadgeViewModel;t&&(/LIVE/.test(t.badgeStyle||"")?d.live=!0:d.dur=d.dur||klText(t.text))});
   });
-  var c=n.watchEndpoint&&n.watchEndpoint.videoId||"";return/^[\w-]{11}$/.test(c)&&(d.id=c),0===d.img.indexOf("//")&&(d.img="https:"+d.img),d;
+  var c=n.watchEndpoint&&n.watchEndpoint.videoId||(/_VIDEO$/.test(e.contentType||"")?e.contentId:"")||"";return/^[\w-]{11}$/.test(c)&&(d.id=c),0===d.img.indexOf("//")&&(d.img="https:"+d.img),d;
 }
 function klTile(e){
   if(e&&e.lockupViewModel)return klLockup(e.lockupViewModel);
@@ -29,26 +29,28 @@ function klNext(e){var t=e&&e.continuations&&e.continuations[0];return t&&t.next
 /* Dalsze filmy wczytujemy sami, tym samym zapytaniem, ktore przed chwila wyslal YouTube (to samo konto, ta sama strona). */
 function klWatch(){
   var e=XMLHttpRequest.prototype,t=e.open,n=e.setRequestHeader,r=e.send;
-  e.open=function(e,n){this.__kl=/\/youtubei\/v1\/browse(\?|$)/.test(n)&&!KL.own?{u:String(n),h:[]}:null;return t.apply(this,arguments)};
+  e.open=function(e,n){var r=KL.own?null:/\/youtubei\/v1\/(browse|search|guide|next)(\?|$)/.exec(n);this.__kl=r?{k:r[1],u:String(n),h:[]}:null;return t.apply(this,arguments)};
   e.setRequestHeader=function(e,t){this.__kl&&this.__kl.h.push([e,t]);return n.apply(this,arguments)};
-  e.send=function(e){this.__kl&&"string"===typeof e&&e.length>200&&(this.__kl.b=e,KL.req=this.__kl);return r.apply(this,arguments)};
+  e.send=function(e){this.__kl&&"string"===typeof e&&e.length>200&&(this.__kl.b=e,KL.reqs[this.__kl.k]=KL.req=this.__kl);return r.apply(this,arguments)};
 }
 function klFetch(e,t){ // e = znacznik dalszej czesci listy
-  var n=KL.req;if(!n||!e)return t(null);
+  var a="SEARCH"===KL.cur?"search":"browse",n=KL.reqs[a]||KL.req;if(!n||!e)return t(null);
   try{
-    var r=JSON.parse(n.b),o=new XMLHttpRequest;KL.own=!0;try{o.open("POST",n.u.replace(/\?.*/,"?t="+Math.random().toString(36).slice(2)),!0)}finally{KL.own=!1}
+    var r=JSON.parse(n.b),o=new XMLHttpRequest;KL.own=!0;try{o.open("POST",n.u.replace(/v1\/.*/,"v1/"+a+"?t="+Math.random().toString(36).slice(2)),!0)}finally{KL.own=!1}
     n.h.forEach(function(e){try{o.setRequestHeader(e[0],/request-time/i.test(e[0])?String(Date.now()):e[1])}catch(e){}});
     o.onload=function(){var e=null;KL.own=!0;try{200===o.status&&(e=JSON.parse(o.responseText))}catch(e){}KL.own=!1,t(e&&e.continuationContents||null)};
     o.onerror=o.ontimeout=function(){t(null)},o.timeout=15e3,o.send(JSON.stringify({context:r.context,continuation:e}));
   }catch(e){t(null)}
 }
 function klMoreRow(e){ // kolejne filmy w rzedzie
-  var t=e.next;if(!t||e.busy)return;e.busy=!0;
-  klFetch(t,function(t){e.busy=!1,e.next="";var n=t&&(t.horizontalListContinuation||t.gridContinuation);if(!n)return;
+  var t=e.next;if(!t||e.busy||!KL.req)return;e.busy=!0;
+  klFetch(t,function(t){e.busy=!1,e.next="";var n=t&&(t.horizontalListContinuation||t.gridContinuation);
+    if(!n&&t&&t.sectionListContinuation){var r=((t.sectionListContinuation.contents||[])[0]||{}).shelfRenderer;n=r&&(r.content||{}).horizontalListRenderer} // tak odpowiada szukanie
+    if(!n)return;
     e.items=e.items.concat((n.items||[]).map(klTile).filter(Boolean)).slice(0,120),e.next=e.items.length<120?klNext(n):"",klDraw()});
 }
 function klMoreRows(){ // kolejne rzedy
-  var e=KL.store[KL.cur];if(!e||!e.next||e.busy)return;var t=e.next;e.busy=!0;
+  var e=KL.store[KL.cur];if(!e||!e.next||e.busy||!KL.req)return;var t=e.next;e.busy=!0;
   klFetch(t,function(t){e.busy=!1,e.next="";var n=t&&(t.sectionListContinuation||((t.tvSurfaceContentContinuation||{}).content||{}).sectionListRenderer);if(!n)return;
     Array.prototype.push.apply(e.rows,klShelves(n.contents)),e.next=e.rows.length<60?klNext(n):"",klDraw()});
 }
@@ -59,17 +61,23 @@ function klShelves(e){ // [tytul rzedu, karty]
     r=r.map(klTile).filter(Boolean);return r.length?{title:i,items:r,next:klNext(n.horizontalListRenderer||n.gridRenderer)}:null;
   }).filter(Boolean);
 }
-function klTrim(e){ // schowana strona glowna YouTube dostaje tylko trzy kafelki, zeby nie rysowala setek
+function klTrim(e,o){ // schowana strona YouTube dostaje tylko kilka kafelkow, zeby nie rysowala setek
   var t=0;return e.filter(function(e){
     if(!e.shelfRenderer)return!0;if(t++)return!1;
-    var n=e.shelfRenderer.content||{};["horizontalListRenderer","gridRenderer"].forEach(function(e){n[e]&&Array.isArray(n[e].items)&&(n[e].items=n[e].items.slice(0,3),delete n[e].continuations,n[e].items.forEach(function(e){e.tileRenderer&&delete e.tileRenderer.onFocusCommand}))});return!0;
+    var n=e.shelfRenderer.content||{};["horizontalListRenderer","gridRenderer"].forEach(function(e){n[e]&&Array.isArray(n[e].items)&&(n[e].items=n[e].items.slice(0,o||3),delete n[e].continuations,n[e].items.forEach(function(e){e.tileRenderer&&delete e.tileRenderer.onFocusCommand}))});return!0;
   });
 }
 function klData(e){ // wywolywane dla kazdej odpowiedzi YouTube, po usunieciu reklam
   if(!e||"object"!=typeof e)return e;
   try{
     if(Array.isArray(e.items)&&e.items.some(function(e){return e&&e.guideSectionRenderer})){var t=[];e.items.concat(e.footer||[]).forEach(function n(e){e&&"object"==typeof e&&(e.guideEntryRenderer?t.push(e.guideEntryRenderer):Object.keys(e).forEach(function(t){/^(guideSectionRenderer|items|\d+)$/.test(t)&&n(e[t])}))}),klNav(t)}
-    var r=((e.contents||{}).tvBrowseRenderer||{}).content;if(!r||KL.own)return e;
+    if(KL.own)return e;
+    var d=(e.contents||{}).sectionListRenderer;if(d&&Array.isArray(d.contents)&&klOnSearch()){ // wyniki szukania
+      var c=klShelves(d.contents);if(!c.length)return delete KL.store.SEARCH,e;
+      KL.store.SEARCH={rows:c,next:klNext(d),sig:"SEARCH"},"SEARCH"===KL.cur&&(KL.rows=c,KL.row=KL.col=KL.from=0,KL.zone="cards");
+      klOn()&&!KL.full&&(d.contents=klTrim(d.contents,6),delete d.continuations);klSoon();return e;
+    }
+    var r=((e.contents||{}).tvBrowseRenderer||{}).content;if(!r)return e;
     var o=r.tvSurfaceContentRenderer,a=o&&(o.content||{}).sectionListRenderer,l=klPage(e)||o&&klId(o.targetId)||(KL.wait?KL.want:"");if(!l)return e;
     var i=a&&Array.isArray(a.contents)?klShelves(a.contents):[];
     if(!i.length)return l===KL.want&&(delete KL.store[l],klNative()),e; // inny uklad (np. zakladki kanalow): rysuje YouTube
@@ -79,6 +87,7 @@ function klData(e){ // wywolywane dla kazdej odpowiedzi YouTube, po usunieciu re
   }catch(e){Io.warn("Start:",e)}
   return e;
 }
+function klOnSearch(){return/WEB_PAGE_TYPE_SEARCH/.test(document.body?document.body.className:"")}
 function klPage(e){ // ktorej strony dotyczy odpowiedz (YouTube wczytuje dzialy z wyprzedzeniem)
   var t="";(((e.responseContext||{}).serviceTrackingParams)||[]).forEach(function(e){(e.params||[]).forEach(function(e){"browse_id"===e.key&&(t=t||klId(e.value))})});return t;
 }
@@ -89,10 +98,10 @@ function klUse(e){ // pokaz podany dzial z tego, co juz znamy
   var t=KL.store[e];if(!t)return!1;
   KL.cur!==e&&KL.cur&&KL.store[KL.cur]&&(KL.store[KL.cur].at=[KL.row,KL.col,KL.from]);
   KL.cur=KL.want=e,KL.rows=t.rows,KL.sig=t.sig,KL.wait=0,KL.away=0,KL.left=!1,KL.home=!0,KL.zone="cards",KL.row=KL.col=KL.from=0;
-  KL.navHome=KL.navI=Math.max(0,KL.nav.map(function(e){return e.id}).indexOf(e)),klDraw();return!0;
+  KL.navHome=KL.navI=Math.max(0,KL.nav.map(function(e){return e.search?"SEARCH":e.id}).indexOf(e)),klDraw();return!0;
 }
 function klSkip(e){ // te kafelki rysujemy sami, wiec nie sprawdzamy drugi raz rozmiarow miniatur
-  if(!klOn()||KL.full||!e)return!1;if(KL.own)return!0;if(e.continuationContents)return!1;
+  if(!klOn()||KL.full||!e)return!1;if(KL.own)return!0;if(e.continuationContents)return!1;if((e.contents||{}).sectionListRenderer&&klOnSearch())return!0;
   var t=(((e.contents||{}).tvBrowseRenderer||{}).content||{}).tvSurfaceContentRenderer;return!!t&&!!((t.content||{}).sectionListRenderer);
 }
 function klNative(){KL.wait=0,KL.home=!1,klShow(!1)}
@@ -102,7 +111,7 @@ function klOpen(e){ // dzial z gornego menu: z pamieci od razu, inaczej czekamy 
   klRun(e.cmd),klSoon(),setTimeout(klSync,2600);
 }
 function klNav(e){
-  var t=e.map(function(e){var t=e.navigationEndpoint||{},n=(t.browseEndpoint||{}).browseId||"";return{t:klText(e.formattedTitle)||klText(e.title),cmd:t,icon:(e.icon||{}).iconType||"",id:klId(n)}}).filter(function(e){return e.t&&"undefined"!==typeof e.cmd&&Object.keys(e.cmd).length});
+  var t=e.map(function(e){var t=e.navigationEndpoint||{},n=(t.browseEndpoint||{}).browseId||"";return{t:klText(e.formattedTitle)||klText(e.title),cmd:t,icon:(e.icon||{}).iconType||"",id:klId(n),search:!!t.searchEndpoint}}).filter(function(e){return e.t&&"undefined"!==typeof e.cmd&&Object.keys(e.cmd).length});
   t.length&&(t.push({t:"Zwykły YouTube",id:"",full:!0}),KL.nav=t,KL.navI=KL.navHome=Math.max(0,t.map(function(e){return e.id}).indexOf(KL.cur||"FEtopics")),KL.el&&klNavBuild(),klDraw());
 }
 function klSig(){var e=/WEB_PAGE_TYPE_(\w+)/.exec(document.body?document.body.className:""),t=location.hash,n=/[?&]c=([^&]+)/.exec(t);return(e?e[1]:"")+"|"+t.replace(/^#/,"").replace(/[?&].*/,"")+(n?"?"+n[1]:"")}
@@ -142,9 +151,9 @@ function klDraw(){
   clearTimeout(KL.bgT),KL.shown&&(KL.bgT=setTimeout(function(){klBack(r)},KL.bg?380:0));
 }
 function klBack(e){ // duze zdjecie zmieniamy dopiero, gdy pilot sie zatrzyma
-  if(!e)return;var l=e.id||e.img;if(!l||KL.bg===l)return;KL.bg=l;
+  if(!e)return;var l=e.id||e.img;if(!l)return KL.bg="",void(KL.pic.className=KL.pic2.className="kl-pic");if(KL.bg===l)return;KL.bg=l;
   var t=e.id?window.__N1TR0_CFG__?["hq720","hqdefault"]:["maxresdefault","hq720","hqdefault"]:["x"],n=new Image;
-  n.onload=function(){if(KL.bg!==l)return;if(n.naturalWidth<=120&&t.length)return void r();var o=KL.pic;KL.pic=KL.pic2,KL.pic2=o,KL.pic.style.backgroundImage='url("'+n.src+'")',KL.pic.className="kl-pic kl-in"+(e.id?"":" kl-soft"),o.className="kl-pic"},n.onerror=function(){t.length&&KL.bg===l&&r()};
+  n.onload=function(){if(KL.bg!==l)return;if(n.naturalWidth<=120&&t.length)return void r();var o=KL.pic;KL.pic=KL.pic2,KL.pic2=o,KL.pic.style.backgroundImage='url("'+n.src+'")',KL.pic.className="kl-pic kl-in"+(e.id||/i\.ytimg\.com/.test(e.img)?"":" kl-soft"),o.className="kl-pic"},n.onerror=function(){t.length&&KL.bg===l&&r()};
   function r(){n.src=klImg(e,t.shift())}r();
 }
 function klShow(e){
@@ -152,13 +161,16 @@ function klShow(e){
   KL.el.style.display=e?"block":"none",document.documentElement.classList.toggle("kadr-start",e),e?(klDraw(),setTimeout(klGuideOut,350)):clearTimeout(KL.bgT);
 }
 function klGuideOut(){ // pod spodem zaznaczenie nie moze zostac w menu bocznym, bo zaslonilby nastepna strone
-  if(!KL.shown||!document.querySelector("ytlr-guide-response.zylon-focus"))return;var e=document.activeElement||document.body;
-  KL.pass=!0;try{["keydown","keyup"].forEach(function(t){var n=new KeyboardEvent(t,{key:"ArrowRight",code:"ArrowRight",bubbles:!0,cancelable:!0});Object.defineProperty(n,"keyCode",{get:function(){return 39}}),Object.defineProperty(n,"which",{get:function(){return 39}}),e.dispatchEvent(n)})}finally{KL.pass=!1}
+  KL.shown&&document.querySelector("ytlr-guide-response.zylon-focus")&&klSend(39,"ArrowRight");
+}
+function klSend(e,t){ // klawisz dla YouTube pod spodem
+  var n=document.activeElement||document.body;KL.pass=!0;
+  try{["keydown","keyup"].forEach(function(r){var o=new KeyboardEvent(r,{key:t,code:t,bubbles:!0,cancelable:!0});["keyCode","which"].forEach(function(t){Object.defineProperty(o,t,{get:function(){return e}})}),n.dispatchEvent(o)})}finally{KL.pass=!1}
 }
 function klPopup(){for(var e=document.querySelectorAll("ytlr-overlay-section-renderer,ytlr-overlay-panel-renderer,ytlr-overlay-two-panel-renderer,ytlr-engagement-panel-section-list-renderer,ytlr-animated-overlay,ytlr-dialog,ytlr-dialog-renderer,ytlr-dialog-layout-renderer,ytlr-modal-dialog-renderer,ytlr-modal-overlay-renderer"),t=0,n=0;n<e.length;n++){var r=e[n].getBoundingClientRect();r.width>40&&r.height>40&&!e[n].closest(".zylon-hidden,[hidden]")&&t++}return t}
 function klSync(){ // czy jestesmy na stronie, ktora rysujemy sami
-  if(!klOn()||!KL.rows.length||KL.full||!document.body)return klShow(!1);
-  var e=klSig();if(/^(WATCH|SEARCH|SHORTS|ACCOUNT_SELECTOR|SETTINGS)/.test(e))return KL.wait=0,KL.away&&(KL.left=!0),klShow(!1);
+  if(!klOn()||!KL.rows.length&&!KL.store.SEARCH||KL.full||!document.body)return klShow(!1);
+  var e=klSig();if(/^SEARCH/.test(e))return klSearch();if(/^(WATCH|SEARCH|SHORTS|ACCOUNT_SELECTOR|SETTINGS)/.test(e))return KL.wait=0,KL.away&&(KL.left=!0),klShow(!1);
   if(KL.wait){if(Date.now()-KL.wait<2500)return;return klNative()} // dane nie przyszly: prawdziwy YouTube
   if(KL.learn&&KL.home&&e!==KL.sig){var t=Date.now()-KL.seenAt;if(null===KL.sig&&t<450)return;(null===KL.sig||t<2500)&&(KL.sig=KL.store[KL.cur].sig=e)}
   if(KL.menu)return klShow(!1);
@@ -168,8 +180,18 @@ function klSync(){ // czy jestesmy na stronie, ktora rysujemy sami
   }
   if(KL.left)KL.left=!1,KL.home=!0,KL.away=0;
   if(!KL.home||KL.away&&Date.now()-KL.away<8e3)return klShow(!1);
-  var o=klPopup();if(KL.base<0)KL.base=o;if(o>KL.base)return klShow(!1); // okno YouTube ma pierwszenstwo
-  KL.base=o,KL.away=0,klShow(!0);
+  klTop();
+}
+function klTop(){var o=klPopup();if(KL.base<0)KL.base=o;if(o>KL.base)return klShow(!1);KL.base=o,KL.away=0,klShow(!0)} // okno YouTube ma pierwszenstwo
+function klSearch(){ // szukanie: klawiature i podpowiedzi rysuje YouTube, wyniki my, gdy zaznaczenie na nie zejdzie
+  if(KL.wait&&Date.now()-KL.wait<2500)return;
+  KL.wait=0;if(KL.left)KL.away=0;
+  if("SEARCH"!==KL.cur)KL.left=!0;
+  if(!KL.store.SEARCH||KL.menu||KL.away&&Date.now()-KL.away<8e3||!document.querySelector("ytlr-search-results.zylon-focus"))return klShow(!1);
+  if("SEARCH"!==KL.cur)klUse("SEARCH"),KL.learn=!1;KL.left=!1;klTop();
+}
+function klToKeys(){ // z wynikow z powrotem do klawiatury
+  klShow(!1),KL.zone="cards",KL.row=KL.col=KL.from=0,klSend(27,"Escape");
 }
 function klSoon(){[30,250,700,1300].forEach(function(e){setTimeout(klSync,e)})}
 function klLeave(e,t){KL.away=Date.now(),KL.left=!1,KL.learn=!1,t&&(KL.home=!1),klShow(!1),klRun(e),klSoon()}
@@ -180,7 +202,7 @@ function klPlay(){
 function klReload(){var e=document.querySelector(q)||document.body;e.dispatchEvent(new CustomEvent("innertube-command",{bubbles:!0,composed:!0,detail:{clickTrackingParams:"",signalServiceEndpoint:{signal:"CLIENT_SIGNAL",actions:[{clickTrackingParams:"",signalAction:{signal:"SOFT_RELOAD_PAGE"},commandMetadata:{webCommandMetadata:{clientAction:!0}}}]}}}))}
 function klFull(){KL.full=!0,KL.fullAt=Date.now(),KL.store={},KL.rows=[],klShow(!1),klReload()} // zwykly uklad az do nastepnego wejscia na strone z menu
 function klMore(){var e=KL.rows[KL.row],t=e&&e.items[KL.col];t&&t.more&&(KL.menu=!0,klShow(!1),klRun(t.more))} // prawdziwe menu filmu: na pozniej, nie interesuje mnie, kanal...
-function klGo(){var e=KL.nav[KL.navI];e&&(e.full?klFull():e.id===KL.cur?(KL.zone="cards",klDraw()):e.id?klOpen(e):klLeave(e.cmd,!0))}
+function klGo(){var e=KL.nav[KL.navI];e&&(e.full?klFull():e.search&&"SEARCH"===KL.cur?klToKeys():e.id===KL.cur?(KL.zone="cards",klDraw()):e.id?klOpen(e):klLeave(e.cmd,!0))}
 function klMove(e){
   var t=KL.rows[KL.row],n=t?t.items.length:1;
   if("nav"===KL.zone)37===e&&KL.navI>0?KL.navI--:39===e&&KL.navI<KL.nav.length-1?KL.navI++:40===e&&(KL.zone="cards",KL.navI=KL.navHome);
@@ -192,8 +214,10 @@ function klKey(e){
   var t=e.keyCode,n=27===t||8===t||461===t||10009===t||166===t;
   if(KL.menu&&n)return setTimeout(function(){klPopup()>Math.max(0,KL.base)||(KL.menu=!1,klSync())},700),!1;
   if(!KL.shown&&n&&klOn()&&!KL.full&&!Wl()&&KL.store.FEtopics&&document.querySelector("ytlr-guide-response.zylon-focus")&&!/^WATCH/.test(klSig()))return klOpen(klHome()),!0; // drugie "wstecz" z szukania lub dzialu: strona glowna
+  if(!KL.shown&&KL.store.SEARCH&&klOnSearch())[60,180,400].forEach(function(e){setTimeout(klSync,e)});
   if(!KL.shown||Wl())return!1;
   if("ask"===KL.zone)return 37===t?KL.askI=0:39===t?KL.askI=1:n?KL.zone="cards":13===t&&(KL.zone="cards",KL.askI&&window.close()),klDraw(),!0;
+  if(n&&"SEARCH"===KL.cur)return e.repeat||klToKeys(),!0;
   if(n){if("nav"===KL.zone&&KL.cur!=="FEtopics"&&KL.nav[0]){return KL.zone="cards",klOpen(klHome()),!0}return KL.row||KL.col?(KL.row=KL.col=KL.from=0,KL.zone="cards"):KL.cur!=="FEtopics"&&"cards"===KL.zone?(KL.zone="nav",KL.navI=KL.navHome):(KL.zone="ask",KL.askI=0),klDraw(),!0}
   if(t>=37&&t<=40)return klMove(t),!0;
   if(13===t){ // krotko = wlacz, przytrzymanie = menu filmu

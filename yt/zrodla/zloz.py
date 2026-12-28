@@ -19,7 +19,7 @@ function klStart(){
   window.addEventListener("keydown",function(e){!KL.pass&&!kU.on&&klKey(e)&&(KL.eatAt=Date.now(),e.preventDefault(),e.stopImmediatePropagation())},!0);
   window.addEventListener("keypress",function(e){Date.now()-(KL.eatAt||0)<700&&(e.preventDefault(),e.stopImmediatePropagation())},!0);
   window.addEventListener("keyup",function(e){!KL.pass&&(KL.shown||KL.hold)&&(klUp(e),e.keyCode>=37&&e.keyCode<=40||13===e.keyCode)&&(e.preventDefault(),e.stopImmediatePropagation(),KL.eatAt=0)},!0);
-  setInterval(function(){klOn()&&KL.rows.length&&klSync()},400);
+  setInterval(function(){klOn()&&(KL.rows.length||KL.store.SEARCH)&&klSync()},400);
   ot("kadrLook",function(e){klLook(),KL.store={},KL.rows=[],KL.full=!1,KL.nav.length&&klReload()});klLook();
   Fv.getInstance().then(function(e){e.setHook("browseEndpoint",function(e,t,n){ // wejscie na strone z dowolnego miejsca YouTube
     var r=klCmdId(t);if(!r)return e(t,n);
