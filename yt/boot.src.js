@@ -125,6 +125,9 @@
   }
   w.__n1troStripLoudness = stripLoudness;
   function patchBody(url, body) {
+    if (body instanceof ArrayBuffer && typeof url === 'string' && url.indexOf('/youtubei/v1/player') !== -1 && w.TextDecoder) { // odtwarzacz wysyla bajty
+      try { var txt = new TextDecoder('utf-8').decode(new Uint8Array(body)); if (txt.charAt(0) === '{') body = txt; } catch (e) {}
+    }
     if (typeof body !== 'string' || typeof url !== 'string') return body;
     if (url.indexOf('/youtubei/v1/player') === -1 && url.indexOf('/youtubei/v1/next') === -1) return body;
     try {
@@ -493,6 +496,7 @@
   FX.prototype._fail = function (kind) {
     if (this._finished || this._aborted) return;
     if (kind === 'error' && this.readyState < 2 && this._wayFailed('zablokowane')) return;
+    if (PLAYER_API.test(this._u)) med.play = kind === 'timeout' ? 'brak odpowiedzi w czasie' : 'zapytanie o film zablokowane';
     if (this._media) mediaEnd(this, 0, false, kind === 'timeout' ? 'Zeitlimit' : 'Netzfehler');
     this._finished = true;
     this.status = 0; this.statusText = '';
@@ -573,12 +577,15 @@
         if (body && body.buffer instanceof ArrayBuffer && !(body instanceof ArrayBuffer)) {
           body = body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength);
         }
+        // Nowe, zaszyfrowane zapytanie o film ma w srodku adres naszej strony i nie da sie go poprawic.
+        // Odmowa od razu, a odtwarzacz sam pyta druga, znana droga (/player).
+        if (/googlevideo\.com\/initplayback|\.youtube\.com\/initplayback/.test(url)) { reject(new TypeError('Failed to fetch')); return; }
         function go(b) {
           var x = new FX();
           x._viaFetch = true;
           x.open(method, url, true);
           x.responseType = 'arraybuffer';
-          x.withCredentials = init.credentials === 'include';
+          x.withCredentials = (init.credentials || (input && input.credentials)) === 'include';
           for (var i = 0; i < headers.length; i++) x.setRequestHeader(headers[i][0], headers[i][1]);
           x.onload = function () {
             try {
@@ -640,8 +647,8 @@
   var BUF_BYTES = BUF_SEL === 'mb40' ? 41943040
     : (BUF_SEL === 'mittel' || BUF_SEL === 'gross') ? 47185920 : 0;
   var BUF_OLD = '36700160';
-  var PLAYER_JS = /^https:\/\/www\.youtube\.com\/s\/player\/[^?#]*\/tv-player-ias\.js(\?|#|$)/;
-  var PATCH_PLAYER = (true) && !(function () { try { return localStorage.getItem('kadr-yt-plain') === '1'; } catch (e) { return false; } })();
+  var PLAYER_JS = /^https:\/\/www\.youtube\.com\/s\/player\/[^?#]*\/tv-player[\w-]*\.js(\?|#|$)/;
+  var PATCH_PLAYER = (true) && !(function () { try { return localStorage.getItem('kadr-yt-plain2') === '1'; } catch (e) { return false; } })();
   stats.buf = BUF_BYTES ? 'wartet' : 'Standard 35 MB';
   stats.loudP = LOUD_OFF ? 'wartet' : '';
   var lastPatch = { buf: false, loud: false }, loudPatched = false;
@@ -1092,6 +1099,22 @@
     x.send();
   }
   var scriptSrcSet = null;
+  // Nowsze przegladarki dostaja adres skryptu jako obiekt TrustedScriptURL, a nie tekst. Bez tej zamiany odtwarzacz
+  // byl szukany na naszym serwerze (404) i YouTube pokazywal "Wystapil blad sieci".
+  function plainUrl(v) { return v && typeof v === 'object' && !(v instanceof Element) && typeof v.toString === 'function' ? String(v) : v; }
+  // YouTube daje plikowi odtwarzacza 5 sekund. Na telewizorze pobranie i poprawienie trwa dluzej, wiec ten limit zdejmujemy.
+  var oTimeout = w.setTimeout, lastWait = 0, lastWaitAt = 0;
+  w.setTimeout = function (f, ms) {
+    var id = oTimeout.apply(w, arguments);
+    if (ms >= 3000 && ms <= 15000) { lastWait = id; lastWaitAt = Date.now(); }
+    return id;
+  };
+  function playerScript(u) {
+    if (typeof u !== 'string' || !PLAYER_JS.test(u)) return false;
+    if (lastWait && Date.now() - lastWaitAt < 60) w.clearTimeout(lastWait);
+    lastWait = 0; w.setTimeout = oTimeout;
+    return true;
+  }
   (function hookScript() {
     var S = w.HTMLScriptElement;
     var desc = S && Object.getOwnPropertyDescriptor(S.prototype, 'src');
@@ -1100,8 +1123,9 @@
     Object.defineProperty(S.prototype, 'src', {
       configurable: true, enumerable: desc.enumerable, get: desc.get,
       set: function (v) {
+        v = plainUrl(v);
         var m = typeof v === 'string' ? mapUrl(v, false) : v;
-        if (PATCH_PLAYER && typeof m === 'string' && PLAYER_JS.test(m)) { loadPatchedPlayer(this, m, desc.set); return; }
+        if (playerScript(m) && PATCH_PLAYER) { loadPatchedPlayer(this, m, desc.set); return; }
         desc.set.call(this, m);
       }
     });
@@ -1220,6 +1244,7 @@
   })();
   var oSetAttr = Element.prototype.setAttribute;
   Element.prototype.setAttribute = function (name, value) {
+    if (value && typeof value === 'object' && (name === 'src' || name === 'href')) value = plainUrl(value);
     var n = (typeof value === 'string' && typeof name === 'string' && (name.length === 3 || name.length === 4)) ? name.toLowerCase() : '';
     if (n === 'src' || n === 'href') {
       var t = this.tagName;
@@ -1230,7 +1255,7 @@
         value = m;
       } else if (t === 'SCRIPT' || t === 'IFRAME') {
         value = mapUrl(value, false);
-        if (t === 'SCRIPT' && n === 'src' && PATCH_PLAYER && scriptSrcSet && PLAYER_JS.test(value)) { loadPatchedPlayer(this, value, scriptSrcSet); return; }
+        if (t === 'SCRIPT' && n === 'src' && playerScript(value) && PATCH_PLAYER && scriptSrcSet) { loadPatchedPlayer(this, value, scriptSrcSet); return; }
       }
     }
     return oSetAttr.call(this, name, value);
@@ -1322,7 +1347,7 @@
       if (v && v.paused && v.readyState >= 3) { since = 0; return; }
       if (!since) { since = Date.now(); return; }
       if (Date.now() - since < 18000) return;
-      if (!done && PATCH_PLAYER && cfg.home) { try { if (!localStorage.getItem('kadr-yt-plain')) { localStorage.setItem('kadr-yt-plain', '1'); w.location.replace(cfg.home + '?raz=1' + (cfg.back ? '&back=' + encodeURIComponent(cfg.back) : '')); return; } } catch (e) {} }
+      if (!done && PATCH_PLAYER && cfg.home) { try { if (!localStorage.getItem('kadr-yt-plain2')) { localStorage.setItem('kadr-yt-plain2', '1'); w.location.replace(cfg.home + '?raz=1' + (cfg.back ? '&back=' + encodeURIComponent(cfg.back) : '')); return; } } catch (e) {} }
       if (!note) { note = d.createElement('div'); note.id = 'kadr-diag'; note.style.cssText = 'position:fixed;left:3vh;bottom:3vh;z-index:2147483646;background:rgba(0,0,0,.88);color:#fff;font:2.3vh/1.45 Roboto,Arial,sans-serif;padding:2vh 2.6vh;white-space:pre-wrap;max-width:88vw;border-radius:1vh;pointer-events:none'; d.body.appendChild(note); }
       note.textContent = 'Film nie rusza. Zrób zdjęcie tego napisu.\n' + (cfg.version || '?') + ' | listy: ' + (cfg.strategyName || '-') + ' | odtwarzacz: ' + (PATCH_PLAYER ? 'poprawiony ' + (stats.quotaP || 'niewczytany') : 'zwykły') +
         '\nYouTube: ' + (med.play || 'brak odpowiedzi o filmie') + '\nPobrane kawałki: ' + med.ok + ' (' + Math.round(med.bytes / 1024) + ' KB)' + (med.log.length ? '\nNieudane: ' + med.log.slice(-4).join(' | ') : '') +
