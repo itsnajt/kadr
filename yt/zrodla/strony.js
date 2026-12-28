@@ -165,6 +165,7 @@ function kpDraw(){ // true = strona nie ma rzedow, wiec reszty ekranu startowego
   if("wait"===t)return KP.mt.textContent=e.slow?"Wczytuję…":"",KP.md.textContent="",kpChips(KP.mb,KP.none=KP.none||[],-1,-1),klBack({}),!0;
   KP.gt.textContent="list"===t?"":e.title||"";
   var r=e.tabs&&e.tabs.length>1;KP.tabs.style.display=r?"block":"none",r&&kpChips(KP.tabsIn,e.tabs,n&&!e.hl0?e.hi:-1,e.tab,function(t){e.hi=t,KL.zone="head",kpTab(e,t),klDraw()});
+  "promo"===t&&"cards"===KL.zone&&kpLines(e).length&&(KL.zone="head",n=!0);
   if("promo"===t||!e.items.length)KP.el.parentNode.className+=" kp-promo",KP.mt.textContent=e.wait?"Wczytuję…":e.msg||"",KP.md.textContent=e.wait?"":e.desc||"",kpChips(KP.mb,"promo"===t&&e.lines.length?e.lines.map(function(e){return e[0]}):KP.none=KP.none||[],n&&!r?e.hl:-1,-1,function(t){e.hl=t,KL.zone="head",klDraw(),kpPress()});
   e.sel=Math.max(0,Math.min(e.sel,e.items.length-1));
   if("grid"===t){
@@ -216,7 +217,7 @@ function kpPress(){ // OK na przycisku strony
 function kpAuth(){return!!KL.req&&KL.req.h.some(function(e){return/^authorization$/i.test(e[0])})}
 function kpKey(t,n){ // null = obsluga ekranu startowego
   var e=kpIs();if(!e)return null;
-  if(n)return e.repeat||("nav"===KL.zone?(KL.zone="opts"===e.kind?"head":"cards",klDraw()):"opts"===e.kind&&"cards"===KL.zone?(KL.zone="head",klDraw()):kpBack()),!0;
+  if(n)return e.repeat||("nav"===KL.zone?(KL.zone="opts"===e.kind||"promo"===e.kind&&kpLines(e).length?"head":"cards",klDraw()):"opts"===e.kind&&"cards"===KL.zone?(KL.zone="head",klDraw()):kpBack()),!0;
   return null;
 }
 /* ---- menu filmu (przytrzymanie OK): polecenia sa od YouTube, wyglad nasz ---- */
