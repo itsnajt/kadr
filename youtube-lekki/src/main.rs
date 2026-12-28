@@ -92,6 +92,7 @@ fn sleep(a: &mut App, down: bool) { unsafe {
     }
 } }
 
+fn fit(h: HWND) { with(|a| unsafe { let mut r = RECT::default(); let _ = GetClientRect(h, &mut r); if r.bottom > 1 { let full = r; r.bottom -= 1; let _ = a.ctl.SetBounds(r); let _ = a.ctl.SetBounds(full); } }); }
 const WM_FULL: u32 = WM_APP + 1; // zadania z obslugi zdarzen WebView2 wykonujemy dopiero po jej zakonczeniu
 const WM_RELOAD: u32 = WM_APP + 2;
 
@@ -107,9 +108,10 @@ extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT { u
         WM_DPICHANGED => { let r = *(l.0 as *const RECT); let _ = SetWindowPos(h, None, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE); LRESULT(0) }
         WM_FULL => { // styl okna wysyla WM_SIZE, wiec App wyjmujemy na ten czas
             if let Some(mut a) = APP.with(|a| a.borrow_mut().take()) { full(&mut a); APP.with(|c| *c.borrow_mut() = Some(a)); }
-            with(|a| { let mut r = RECT::default(); let _ = GetClientRect(h, &mut r); let _ = a.ctl.SetBounds(r); });
+            fit(h); SetTimer(Some(h), 1, 250, None); // drugi raz, gdy okno ma juz ostateczny rozmiar
             LRESULT(0)
         }
+        WM_TIMER => { let _ = KillTimer(Some(h), 1); fit(h); LRESULT(0) }
         WM_RELOAD => { let u = wide(START); if let Some(web) = with(|a| a.web.clone()) { let mut s = PWSTR::null(); let _ = web.Source(&mut s); if is_tv(&text(s)) { let _ = web.Reload(); } else { let _ = web.Navigate(PCWSTR(u.as_ptr())); } } LRESULT(0) }
         WM_CLOSE => { if let Some(a) = APP.with(|a| a.borrow_mut().take()) { let _ = a.ctl.Close(); } let _ = DestroyWindow(h); LRESULT(0) }
         WM_DESTROY => { PostQuitMessage(0); LRESULT(0) }
