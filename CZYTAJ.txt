@@ -21,6 +21,21 @@ KADR - odtwarzacz na telewizor VIDAA
 Na komputerze: strzalki = pilot, Enter = OK, Esc = Wstecz.
 Dodatki mozna pozniej zmienic w dodatki.json; TV wczyta je przy starcie.
 
+TWITCH
+   W Kadrze: menu po lewej > Twitch. Jako osobna aplikacja na TV:
+   python vidaa_sideload.py --name "Twitch+" --url "https://itsnajt.github.io/kadr/twitch/" --icon220 "https://itsnajt.github.io/kadr/twitch/icon-220.png" --icon400 "https://itsnajt.github.io/kadr/twitch/icon-400.png"
+   przytrzymaj OK (albo niebieski)  menu: czat, emotki, punkty, dropy, reklamy, obraz
+   gora/dol w okienku Twitcha       wycisz albo wlacz dzwiek
+   Logowanie: Sign In i kod QR w telefonie.
+   twitch/app.json odswieza sie sam (Actions > Twitch na TV) albo: python narzedzia/twitch.py
+
+SPOTIFY
+   W Kadrze: menu po lewej > Spotify. Pokaz bez konta: https://itsnajt.github.io/kadr/spotify/?demo
+   Logowanie: zeskanuj QR z telewizora. Za pierwszym razem zaloz Client ID na developer.spotify.com (konto Premium),
+   Redirect URI: https://itsnajt.github.io/kadr/spotify/telefon.html
+   OK pauza, lewo/prawo utwor (przytrzymaj: przewijanie), gora/dol wybor linijki i OK, przytrzymaj OK: menu
+   Teksty: AMLL TTML DB i LRCLIB
+
 PILOT W ODTWARZACZU
    lewo/prawo  przewijanie (przytrzymaj = szybciej)
    OK          pauza

@@ -7,13 +7,18 @@ const { $, h, ic, clear, T, cfg, db, prog, mine, hms, toast } = C;
 // ---------- nawigacja ----------
 let root = null, stack = [], railOn = false, railI = 0;
 const top = () => stack[stack.length - 1] || root;
-const NAV = [['home', 'Start', Home], ['find', 'Szukaj', Search], ['film', 'Filmy', () => Browse('movie')], ['tv', 'Seriale', () => Browse('series')], ['star', 'Anime', () => Browse('anime')], ['list', 'Moja lista', Mine], ['set', 'Ustawienia', Settings], ['user', 'Profil', null], ['yt', 'YouTube', null, openYT]];
+const NAV = [['home', 'Start', Home], ['find', 'Szukaj', Search], ['film', 'Filmy', () => Browse('movie')], ['tv', 'Seriale', () => Browse('series')], ['star', 'Anime', () => Browse('anime')], ['list', 'Moja lista', Mine], ['set', 'Ustawienia', Settings], ['user', 'Profil', null], ['yt', 'YouTube', null, openYT], ['tw', 'Twitch', null, openTw], ['sp', 'Spotify', null, openSp]];
 // Telewizor to wszystko, co nie jest wyraznie komputerem ani telefonem: VIDAA roznie sie przedstawia
 const onTV = TV || Object.keys(window).some((k) => /^(Hisense_|vidaa)/i.test(k)) || !/Windows|Macintosh|CrOS|iPhone|iPad|Android|x86_64|i686/i.test(navigator.userAgent);
 function openYT() {
   if (!onTV) { window.open('https://www.youtube.com/', '_blank'); return; } // wersja z telewizora nie dziala w zwyklej przegladarce
   toast('Otwieram YouTube…'); location.href = 'https://itsnajt.github.io/kadr/yt/index.html?back=' + encodeURIComponent(location.href.split(/[?#]/)[0]);
 }
+function openTw() {
+  if (!onTV) { window.open('https://www.twitch.tv/', '_blank'); return; }
+  toast('Otwieram Twitcha…'); location.href = 'https://itsnajt.github.io/kadr/twitch/index.html?back=' + encodeURIComponent(location.href.split(/[?#]/)[0]);
+}
+function openSp() { toast('Otwieram Spotify…'); location.href = 'https://itsnajt.github.io/kadr/spotify/index.html?back=' + encodeURIComponent(location.href.split(/[?#]/)[0]); }
 const kept = {};
 let navEls = [], curNav = 0;
 function buildRail() {
@@ -702,7 +707,7 @@ function startYT(next) {
   const halt = () => { clearInterval(timer); el.className = 'st yt'; d.textContent = 'Wybierz, co włączyć'; };
   const start = () => { halt(); d.textContent = 'Otwieram…'; openYT(); };
   const other = () => { if (dead) return; dead = true; halt(); L.close(); next(); };
-  const list = () => [{ t: 'YouTube', ic: 'play', fn: start }, { t: 'Filmy i seriale', ic: 'film', fn: other }, { t: db.get('noyt') ? 'Włączaj YouTube sam' : 'Nie włączaj sam', fn: () => { db.set('noyt', db.get('noyt') ? 0 : 1); halt(); btns.set(list()); toast(db.get('noyt') ? 'Od teraz Kadr zapyta, co włączyć' : 'Od teraz YouTube włączy się sam'); } }];
+  const list = () => [{ t: 'YouTube', ic: 'play', fn: start }, { t: 'Twitch', ic: 'tw', fn: () => { halt(); openTw(); } }, { t: 'Spotify', ic: 'sp', fn: () => { halt(); openSp(); } }, { t: 'Filmy i seriale', ic: 'film', fn: other }, { t: db.get('noyt') ? 'Włączaj YouTube sam' : 'Nie włączaj sam', fn: () => { db.set('noyt', db.get('noyt') ? 0 : 1); halt(); btns.set(list()); toast(db.get('noyt') ? 'Od teraz Kadr zapyta, co włączyć' : 'Od teraz YouTube włączy się sam'); } }];
   btns.set(list()); s.zones([btns]);
   const L = layer(el, s, () => { other(); return true; }), key = L.key;
   L.key = (k) => { if (k !== 'ok') halt(); return key(k); };

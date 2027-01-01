@@ -13,6 +13,8 @@ const PATHS = {
   play: 'M7 4l13 8-13 8z', pause: 'M8 5v14M16 5v14', next: 'M5 5l10 7-10 7zM19 5v14', src: 'M4 6h16M4 12h16M4 18h10', sub: 'M3 5h18v14H3zM7 14h4M14 14h3',
   audio: 'M4 9v6h4l6 5V4L8 9zM18 8v8', fit: 'M3 9V4h6M15 4h6v5M21 15v5h-6M9 20H3v-5', check: 'M4 12l5 6L20 6', plus: 'M12 4v16M4 12h16', del: 'M8 5h13v14H8l-6-7zM12 9l5 6M17 9l-5 6', back: 'M20 12H5M11 5l-7 7 7 7', restart: 'M5 5v14M20 5L9 12l11 7z',
   yt: 'M2 5h20v14H2zM10 9l5 3-5 3z',
+  tw: 'M3 4h18v13h-8l-4 4v-4H3zM7 9h10M7 12.5h6',
+  sp: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
   pc: 'M3 4h18v12H3zM12 16v4M7 20h10',
   user: 'M12 12a4.500 4.500 0 1 0 0-9 4.500 4.500 0 0 0 0 9zM4 21c0-5 3.500-7 8-7s8 2 8 7',
 };

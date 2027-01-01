@@ -1,0 +1,18 @@
+{
+ "buildId": "sst-ba2ed77",
+ "scripts": [
+  "/_next/static/chunks/webpack-1216d15342c0c002.js",
+  "/_next/static/chunks/framework-811896eebaaf4360.js",
+  "/_next/static/chunks/main-e63ed66d828dd9b9.js",
+  "/_next/static/chunks/pages/_app-f748305979637bc1.js",
+  "/_next/static/chunks/9193-df96705000cc721a.js",
+  "/_next/static/chunks/5731-ad25947773ec3319.js",
+  "/_next/static/chunks/1714-7aca317de0213b8c.js",
+  "/_next/static/chunks/4244-f58e325a9999e43e.js",
+  "/_next/static/chunks/3252-bfb5343efc6a86c8.js",
+  "/_next/static/chunks/8073-1ad2376beff28582.js",
+  "/_next/static/chunks/pages/index-f606913e166725b6.js",
+  "/_next/static/sst-ba2ed77/_buildManifest.js",
+  "/_next/static/sst-ba2ed77/_ssgManifest.js"
+ ]
+}

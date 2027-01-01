@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Spotify na telewizorze</title>
+<style>body{margin:0;background:#0a0d13;color:#fff;font:17px/1.5 -apple-system,Roboto,Arial,sans-serif}main{max-width:520px;margin:0 auto;padding:32px 20px 60px}h1{font-size:28px;line-height:1.2;margin:0 0 14px}p,li{color:#cbd2df}ol{padding-left:22px}li{margin:0 0 12px}a{color:#fff}input{width:100%;box-sizing:border-box;font:16px ui-monospace,Menlo,monospace;padding:14px;border-radius:14px;border:1px solid #3a4560;background:#1b2232;color:#fff}button{width:100%;margin-top:14px;padding:16px;border:0;border-radius:28px;background:#fff;color:#0a0d13;font:600 17px/1 inherit;font-family:inherit}.k{display:block;margin-top:6px;padding:10px 12px;border-radius:10px;background:#1b2232;color:#fff;font:14px ui-monospace,Menlo,monospace;word-break:break-all;-webkit-user-select:all;user-select:all}.b{color:#ffb4a8}[hidden]{display:none}</style></head>
+<body><main><h1 id="h">Połącz Spotify z telewizorem</h1><div id="o"></div>
+<div id="f" hidden><ol>
+<li>Otwórz <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a>, zaloguj się swoim kontem Premium i naciśnij <b>Create app</b>.</li>
+<li>Nazwa i opis dowolne, np. Kadr. W polu <b>Redirect URI</b> wklej:<span class="k" id="r"></span></li>
+<li>Zaznacz <b>Web API</b> i <b>Web Playback SDK</b>, potem zapisz.</li>
+<li>Skopiuj <b>Client ID</b> i wklej go tutaj. Client Secret nie jest potrzebny, nigdzie go nie podawaj.</li></ol>
+<input id="c" placeholder="Client ID (32 znaki)" autocomplete="off" autocapitalize="off" spellcheck="false"><p class="b" id="z" hidden>To nie wygląda na Client ID. Powinno mieć 32 znaki: cyfry i litery a–f.</p></div>
+<button id="b" hidden>Zaloguj się w Spotify</button><p id="i" hidden><a href="#" id="inny">Użyj innego Client ID</a></p></main>
+<script src="spotify.js"></script>
+<script>
+(function () {
+  var $ = function (i) { return document.getElementById(i); }, q = {}, H = {};
+  location.search.slice(1).split('&').forEach(function (x) { var p = x.split('='); q[p[0]] = decodeURIComponent(p[1] || ''); });
+  location.hash.slice(1).split('&').forEach(function (x) { var p = x.split('='); H[p[0]] = p[1] || ''; });
+  var cid = ''; try { cid = localStorage.getItem('ks-cid') || ''; } catch (e) {}
+  function napis(h, t) { $('h').textContent = h; $('o').textContent = t; }
+  if (q.error) { napis('Nie udało się', 'Spotify nie dało zgody (' + q.error + '). Zeskanuj kod z telewizora jeszcze raz.'); return; }
+  if (q.code && /^kadr-\w{20,}$/.test(q.state)) {
+    history.replaceState(null, '', location.pathname); napis('Łączę z telewizorem…', '');
+    var x = new XMLHttpRequest(); x.open('POST', 'https://ntfy.sh/' + q.state); x.onload = function () { if (x.status === 200) napis('Gotowe', 'Telewizor za chwilę się połączy. Możesz zamknąć tę stronę.'); else napis('Nie udało się', 'Serwer pośredni odpowiedział ' + x.status + '. Zeskanuj kod jeszcze raz.'); };
+    x.onerror = function () { napis('Nie udało się', 'Brak połączenia z serwerem pośrednim. Zeskanuj kod jeszcze raz.'); }; x.send(JSON.stringify({ kod: q.code, cid: cid })); return;
+  }
+  if (!/^kadr-\w{20,}$/.test(H.p || '') || !/^[\w-]{43}$/.test(H.c || '')) { napis('Zeskanuj kod z telewizora', 'Otwórz Spotify w Kadrze na telewizorze i zeskanuj kod QR aparatem telefonu.'); return; }
+  $('r').textContent = Sp.red; $('b').hidden = false;
+  function pokaz(f) { $('f').hidden = !f; $('i').hidden = f; $('o').textContent = f ? 'Robisz to tylko raz. Spotify wymaga, żeby każdy używał własnej darmowej „aplikacji” w panelu programisty.' : 'Zaloguj się, a telewizor połączy się sam.'; }
+  pokaz(!cid); $('inny').onclick = function (e) { e.preventDefault(); $('c').value = cid; pokaz(true); };
+  $('b').onclick = function () { if (!$('f').hidden) { var v = $('c').value.trim().toLowerCase(); if (!/^[0-9a-f]{32}$/.test(v)) { $('z').hidden = false; return; } cid = v; try { localStorage.setItem('ks-cid', v); } catch (e) {} } location.href = Sp.adres(cid, H.c, H.p); };
+})();
+</script></body></html>

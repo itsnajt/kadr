@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="pl" style="background:#0e0e10">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta name="referrer" content="origin">
+<title>Twitch</title>
+<link rel="preconnect" href="https://vidaa.tv.twitch.tv">
+<link rel="preconnect" href="https://gql.twitch.tv" crossorigin>
+<style>
+@font-face{font-family:Inter;font-weight:100 900;font-display:swap;src:url(inter-ext.woff2) format('woff2');unicode-range:U+0100-02BA,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20AB,U+20AD-20C0,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:Inter;font-weight:100 900;font-display:swap;src:url(inter.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+html{font-size:.9375vw!important}
+body{position:fixed;margin:0;background:#0e0e10}
+a{outline:none}a:hover{text-decoration:none!important}button:focus{outline:none!important}::-webkit-scrollbar{display:none}
+#start{position:fixed;left:0;top:0;width:100vw;height:100vh;display:flex;align-items:center;justify-content:center;color:#adadb8;font:2.6vh Inter,Arial,sans-serif;text-align:center;line-height:1.5}
+#kt{font-family:Inter,Arial,sans-serif;color:#efeff1}
+.kt-czat{position:fixed;right:0;top:0;width:21vw;height:100vh;background:#18181b;z-index:900;overflow:hidden;contain:strict;font-size:2vh;line-height:1.45}
+.kt-r0{font-size:1.65vh}.kt-r2{font-size:2.5vh}
+.kt-nad{background:none;height:62vh;top:auto;bottom:5vh;right:2vw;text-shadow:0 0 3px #000,0 1px 3px #000}
+.kt-linie{position:absolute;left:0;right:0;bottom:0;padding:0 .8vw 1.2vh}
+.kt-l{padding:.35vh 0;word-wrap:break-word;overflow-wrap:break-word}
+.kt-e{height:1.55em;max-width:9em;vertical-align:middle;margin:-.25em 0}.kt-b{height:1em;vertical-align:-.12em;margin-right:.25em}
+.kt-w{position:relative;display:inline-block}.kt-z{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0}
+.kt-odp{font-size:.82em;color:#adadb8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kt-sys{background:rgba(145,71,255,.2);padding:.7vh .6vw;margin:.4vh -.4vw}.kt-info{font-weight:600}
+/* cala aplikacja mniejsza, zeby czat nie zaslanial jej przyciskow */
+.kt-obok #__next{position:absolute;left:0;top:0;width:100vw;height:100vh;transform:scale(.79);transform-origin:0 50%}
+.kt-okno{position:fixed;left:0;top:0;width:100vw;height:100vh;background:#0e0e10;z-index:800}
+.kt-gra{position:absolute;left:0;top:0;width:100vw;height:100vh}.kt-okno iframe{width:100%;height:100%;border:0;display:block}
+.kt-pasek{position:absolute;left:0;bottom:0;width:79vw;height:16vh;box-sizing:border-box;padding:2.2vh 2vw 0;display:none}
+.kt-obok .kt-gra{width:79vw;height:79vh;top:3vh}.kt-obok .kt-pasek{display:block}
+.kt-tost .kt-gra{top:14vh;height:86vh}.kt-obok .kt-tost .kt-gra{height:70vh}
+.kt-zmenu .kt-gra,.kt-obok .kt-zmenu .kt-gra{left:34vw;width:66vw;height:66vh;top:14vh}.kt-obok .kt-zmenu .kt-gra{width:45vw}.kt-zmenu .kt-pasek{display:none}
+.kt-t1{font-size:3.2vh;font-weight:700}.kt-t2{font-size:2.2vh;margin:.6vh 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kt-t3{font-size:1.9vh;color:#adadb8}
+.kt-toast{position:fixed;left:3vw;top:5vh;max-width:50vw;padding:2vh 1.8vw;background:#efeff1;color:#0e0e10;border-radius:1vh;font-size:2.4vh;font-weight:600;z-index:1200;transition:opacity .25s;opacity:0;pointer-events:none}
+.kt-menu{position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:1100;background:rgba(0,0,0,.45)}
+.kt-lista{position:absolute;left:0;top:0;width:34vw;height:100vh;box-sizing:border-box;padding:5vh 2vw;background:#18181b}
+.kt-emb .kt-menu{width:34vw;background:none}.kt-emb .kt-toast{left:2vw;top:2vh;max-width:74vw}.kt-zmenu .kt-toast{left:36vw;top:3vh;max-width:40vw}
+.kt-mt{font-size:3.6vh;font-weight:700;padding:0 1vw 2.4vh}
+.kt-poz{display:flex;justify-content:space-between;padding:1.35vh 1vw;font-size:2.3vh;border-radius:.8vh}.kt-poz em{font-style:normal;color:#adadb8}
+.kt-on{background:#efeff1;color:#0e0e10;font-weight:600}.kt-on em{color:#53535f}
+.kt-stan{padding:2.4vh 1vw 0;font-size:1.95vh;line-height:1.5;color:#adadb8}
+</style>
+<link rel="stylesheet" href="wyglad.css">
+</head>
+<body style="background:#0e0e10">
+<div id="__next"><div></div></div>
+<div id="start">Wczytuję Twitcha…</div>
+<script>
+(function (w, d) {
+  'use strict';
+  var TV = 'https://vidaa.tv.twitch.tv', dir = location.pathname, home = location.origin + dir, back = '', start = d.getElementById('start'), started = false;
+  // Powrot tylko do Kadru: na GitHub Pages albo w sieci domowej
+  try { back = decodeURIComponent((/[?&]back=([^&]+)/.exec(location.search) || [])[1] || '') || sessionStorage.getItem('kt-back') || ''; } catch (e) {}
+  if (!/^(https:\/\/itsnajt\.github\.io\/kadr\/|http:\/\/(127\.0\.0\.1|localhost|10(\.\d{1,3}){3}|192\.168(\.\d{1,3}){2}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2})(:\d{1,5})?\/)(index\.html)?$/.test(back)) back = '';
+  try { sessionStorage.setItem('kt-back', back); } catch (e) {}
+  var KT = w.__KT = { home: home, back: back, path: '/', silnik: 'native' };
+  function fail(t) { start.style.zIndex = 2000; start.style.background = '#0a0d13'; start.textContent = t + ' Naciśnij OK, żeby spróbować ponownie.'; start.style.display = 'flex'; d.onkeydown = function (e) { if (e.keyCode === 13) location.replace(home); else if (back && (e.keyCode === 8 || e.keyCode === 27 || e.keyCode === 461)) location.href = back; }; }
+  // Aplikacja Twitcha mysli, ze jest w glownym adresie. Prawdziwy adres zostaje, a jej sciezka idzie po krzyzyku.
+  var H = history, push = H.pushState, rep = H.replaceState;
+  function note(p) { KT.path = p; if (KT.onRoute) KT.onRoute(p); }
+  function wrap(f) { return function (s, t, u) { if (u === undefined || u === null) return f.call(H, s, t); var p = String(u).replace(location.origin, ''); f.call(H, s, t, dir + '#' + p); note(p); }; }
+  function hooks() {
+    rep.call(H, null, '', '/'); H.pushState = wrap(push); H.replaceState = wrap(rep);
+    w.addEventListener('popstate', function (e) { if (e.state && e.state.as) setTimeout(note, 0, e.state.as); });
+    // Male poprawki w kodzie aplikacji: droga obrazu, wlasny czat zamiast jej czatu, adres po wylogowaniu
+    var q = w.webpackChunk_N_E = [], real = null;
+    function fix(c) {
+      var m = c[1]; for (var k in m) try {
+        var s = Function.prototype.toString.call(m[k]), t = s;
+        if (s.indexOf('playerLiveLowLatencyModeDisabled:[') > 0) {
+          t = t.replace('chatDisabled:[]', 'chatDisabled:[o.Mc.StarshotWeb]').replace(/serviceWorkerDisabled:\[/, '$&o.Mc.StarshotWeb,');
+          if (KT.tryb !== 'hlsjs') t = t.replace('nativeHlsEnabled:[]', 'nativeHlsEnabled:[o.Mc.StarshotWeb]').replace(/(hlsjsEnabled:\[[^\]]*?)o\.Mc\.StarshotWeb,/, '$1');
+        }
+        if (s.indexOf('new URL(window.location.origin)') > 0) t = t.split('new URL(window.location.origin)').join('new URL(window.__KT.home)');
+        // napis z odliczaniem reklamy: nakladka dostaje, ile sekund zostalo
+        if (s.indexOf('"PlayingAdInfo"') > 0) t = t.replace(/([\w$]+)\.remainingTimeSeconds/, '(window.__ktAd&&window.__ktAd($1),$1.remainingTimeSeconds)');
+        if (t !== s) m[k] = (0, eval)('(' + t + ')');
+      } catch (e) {}
+      return c;
+    }
+    Object.defineProperty(q, 'push', { configurable: true, get: function () { return real || function (c) { return Array.prototype.push.call(q, fix(c)); }; }, set: function (f) { real = function (c) { return f(fix(c)); }; } });
+  }
+  // Lekki wyglad: te same kolory co w YouTube, podmieniane w stylach Twitcha w chwili ich dodawania
+  function paint() {
+    d.documentElement.classList.add('kt-lekki');
+    var P = CSSStyleSheet.prototype, ins = P.insertRule, C = [[/#0e0e10|rgb\(14, ?14, ?16\)/gi, '#0a0d13'], [/rgba\(14, ?14, ?16, ?/gi, 'rgba(10,13,19,'], [/#18181b|#1f1f23|rgb\(24, ?24, ?27\)/gi, '#1b2232'], [/#26262c|#2a2a2d|#323239/gi, '#2a3348'], [/#efeff1(?![0-9a-f])/gi, '#fff'], [/#5c16c5/gi, '#2a3348'], [/(box-shadow|outline|border)[^;}]*(#772ce8|#9147ff|rgb\(119, ?44, ?232\)|rgb\(145, ?71, ?255\))/gi, function (m, a, c) { return m.slice(0, -c.length) + '#fff'; }], [/#adadb8|#c8c8d0/gi, '#a9b2c3']];
+    P.insertRule = function (r, i) { if (typeof r === 'string' && /#|rgb/.test(r)) for (var k = 0; k < C.length; k++) r = r.replace(C[k][0], C[k][1]); return ins.call(this, r, i === undefined ? 0 : i); };
+  }
+  function run(app) {
+    if (started) return; started = true; var u = {}, n = 0;
+    try { u = JSON.parse(localStorage.getItem('kt-ust') || '{}') || {}; } catch (e) {}
+    try { if (KT.silnik !== 'hlsjs' && +localStorage.getItem('kt-nat') > Date.now() - 6048e5 || !d.createElement('video').canPlayType('application/vnd.apple.mpegurl') && KT.silnik !== 'hlsjs') KT.silnik = 'okno'; } catch (e) {}
+    KT.lekki = u.wyglad !== 'zwykly'; if (KT.lekki) paint(); KT.tryb = u.obraz && u.obraz !== 'auto' ? u.obraz : KT.silnik; hooks();
+    var nx = d.createElement('script'); nx.id = '__NEXT_DATA__'; nx.type = 'application/json';
+    nx.textContent = JSON.stringify({ props: { pageProps: {} }, page: '/', query: {}, buildId: app.buildId, nextExport: true, autoExport: true, isFallback: false, scriptLoader: [], assetPrefix: TV }); d.body.appendChild(nx);
+    // Najpierw nasz start: widac go od razu, zanim wczyta sie duza aplikacja Twitcha
+    ['start.js', 'nakladka.js'].forEach(function (f) { var o = d.createElement('script'); o.src = home.replace(/[^\/]*$/, '') + f + '?' + Math.floor(Date.now() / 36e5); o.async = false; d.body.appendChild(o); });
+    app.scripts.forEach(function (s) { var x = d.createElement('script'); x.src = TV + s; x.async = false; x.onerror = function () { if (!n++) fail('Nie udało się wczytać Twitcha.'); }; d.body.appendChild(x); });
+    var t0 = Date.now(), iv = setInterval(function () { if (d.querySelector('#__next a, #__next button')) { clearInterval(iv); KT.gotowe = 1; if (!n) start.style.display = 'none'; } else if (Date.now() - t0 > 40000) { clearInterval(iv); fail('Twitch wczytuje się za długo.'); } }, 200);
+  }
+  function ok(a) { return a && /^[\w-]+$/.test(a.buildId) && a.scripts && a.scripts.length > 5 && a.scripts.every(function (s) { return /^\/_next\/static\/[\w\/.-]+\.js$/.test(s); }); }
+  function load(url, cb) { var x = new XMLHttpRequest(); x.open('GET', url); x.timeout = 5000; x.onload = function () { cb(x.status === 200 ? x.responseText : ''); }; x.onerror = x.ontimeout = function () { cb(''); }; x.send(); }
+  w.__TachyonDynamicSettings__ = undefined;
+  // Jesli telewizor pozwala czytac strone Twitcha wprost, mamy zawsze najnowsza wersje i pelny odtwarzacz. Jesli nie, lista plikow z app.json.
+  load(TV + '/', function (t) {
+    var a = { scripts: [] }, m, re = /<script src="(\/_next\/static\/[^"]+\.js)"/g;
+    if (t) { KT.silnik = 'hlsjs'; while ((m = re.exec(t))) a.scripts.push(m[1]); a.buildId = (/"buildId":"([^"]+)"/.exec(t) || [])[1]; if (ok(a)) { run(a); return; } }
+    load('app.json?' + Date.now(), function (j) { try { a = JSON.parse(j); } catch (e) { a = null; } if (ok(a)) run(a); else fail('Brak połączenia.'); });
+  });
+})(window, document);
+</script>
+</body>
+</html>
