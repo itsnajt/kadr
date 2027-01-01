@@ -44,7 +44,7 @@
   var back = '';
   try { back = decodeURIComponent((/[?&]back=([^&]+)/.exec(search) || [])[1] || ''); } catch (e) {}
   if (!/^(https:\/\/itsnajt\.github\.io\/kadr\/|http:\/\/(127\.0\.0\.1|localhost|10(\.\d{1,3}){3}|192\.168(\.\d{1,3}){2}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2})(:\d{1,5})?\/)(index\.html)?$/.test(back)) back = '';
-  if (/[?&]back=/.test(search)) try { history.replaceState(null, '', location.pathname); } catch (e) {}
+  if (/[?&]back=/.test(search)) try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
   var liveVersion = null, versionWaiters = [];
   (function () {
     var done = false;

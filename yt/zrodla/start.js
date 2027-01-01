@@ -284,3 +284,4 @@ function klUp(e){
   if(t.done)return;clearTimeout(t.t);
   if(KL.shown)t.nav?"nav"===KL.zone?klGo():"head"===KL.zone&&kpPress():"cards"===KL.zone&&klPlay();
 }
+window.__kadrFiltr=function(e){Ga.enableAdBlock=Xa.enableAdBlock=!!e&&!!za[Ro.ADBLOCK]}; // boot.js: jeden film bez filtra, gdy YouTube wstrzymuje obraz
