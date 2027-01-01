@@ -34,6 +34,31 @@
     n.nx = el('div', 'kl-next', n.low); n.nav = el('div', 'kl-nav', n.root); n.navIn = el('div', 'kl-nav-in', n.nav);
     n.ask = el('div', 'kl-ask', n.root); var a = el('div', 'kl-ask-in', n.ask); el('div', 'kl-ask-h', a, KT.back ? 'Wrócić do Kadru?' : 'Zamknąć Twitcha?'); n.b = [el('div', 'kl-btn', a, 'Zostań'), el('div', 'kl-btn', a, KT.back ? 'Wróć' : 'Zamknij')];
   }
+
+  /* ---- mysz ---- */
+  function wsp(e, c) { while (e && e !== n.root && e.classList) { if (e.classList.contains(c)) return e; e = e.parentNode; } return null; }
+  function nr(e) { return [].indexOf.call(e.parentNode.childNodes, e); }
+  var kolo = 0;
+  function myszka() {
+    n.str = el('div', 'kl-str', n.low); el('div', '', n.str, '‹').k = 37; el('div', '', n.str, '›').k = 39;
+    n.root.addEventListener('mousemove', function (e) {
+      if (!e.movementX && !e.movementY || zone === 'ask') return; var x, R = cur(), i;
+      if ((x = wsp(e.target, 'kl-tab'))) { if (zone !== 'nav' || navI !== nr(x)) { zone = 'nav'; navI = nr(x); draw(); } return; }
+      if ((x = wsp(e.target, 'kl-card')) && R) { i = cards.indexOf(x); if (i < (R.gry ? 7 : 4) && R.i[R.off + i] && (zone !== 'karty' || R.c !== R.off + i || page === 'szukaj' && F.z === 'keys')) { zone = 'karty'; F.z = 'karty'; R.c = R.off + i; draw(); } }
+    });
+    n.root.addEventListener('click', function (e) {
+      var t = e.target, x, R = cur(), i; if (zone === 'ask') { i = n.b.indexOf(t); if (i >= 0) { ask = i; S.ok(); } else if (t === n.ask) { zone = 'karty'; draw(); } return; }
+      if (t.k && t.parentNode === n.str) { zone = 'karty'; if (page === 'szukaj') F.z = 'karty'; S.key(t.k, {}); return; }
+      if ((x = wsp(t, 'kl-tab'))) { zone = 'nav'; navI = nr(x); S.ok(); return; }
+      if ((x = wsp(t, 'kf-k'))) { zone = 'karty'; F.z = 'keys'; n.k.forEach(function (r, y) { var j = r.indexOf(x); if (j >= 0) { F.r = y; F.c = j; } }); S.ok(); return; }
+      if ((x = wsp(t, 'kl-card')) && R) { i = (R.off || 0) + cards.indexOf(x); if (R.i[i]) { zone = 'karty'; F.z = 'karty'; R.c = i; draw(); S.ok(); } return; }
+      if (t === n.nx) { zone = 'karty'; S.key(40, {}); return; } if (!R && page !== 'szukaj') { zone = 'karty'; S.ok(); }
+    });
+    n.root.addEventListener('wheel', function (e) {
+      var t = Date.now(), v = Math.abs(e.deltaX) > Math.abs(e.deltaY), k = v ? e.deltaX : e.deltaY, P = pages[page]; if (Math.abs(k) < 4 || t - kolo < 170 || zone === 'ask' || !cur()) return; kolo = t; zone = 'karty'; if (page === 'szukaj') F.z = 'karty';
+      if (v) S.key(k > 0 ? 39 : 37, {}); else if (k > 0) S.key(40, {}); else if (P.r) S.key(38, {});
+    }, { passive: true });
+  }
   function text(e, t) { if (e.textContent !== t) e.textContent = t; }
   function cls(e, c) { if (e.className !== c) e.className = c; }
   function cur() { var P = pages[page]; return P && P.rows[P.r]; }
@@ -104,6 +129,6 @@
     var g = /^\/directory\/game\/([^\/]+)$/.exec(p), t = g ? 'gra:' + decodeURIComponent(g[1]) : MAP[p]; if (t === undefined) { S.on = false; n.root.style.display = 'none'; d.documentElement.classList.remove('kt-start'); return; }
     S.on = true; n.root.style.display = 'block'; d.documentElement.classList.add('kt-start'); var tk = !!api.token(); if (tk !== S.tk) { S.tk = tk; pages.start = pages.obs = null; zone = 'karty'; if (page === 'obs' || page === 'start') page = 'start'; } if (t) page = t; if (zone === 'ask') zone = 'karty'; go(page);
   };
-  S.draw = draw; S.init = function (a) { api = a; S.tk = !!a.token(); build(); };
+  S.draw = draw; S.init = function (a) { api = a; S.tk = !!a.token(); build(); myszka(); };
   setInterval(function () { if (S.on && !d.hidden && page !== 'szukaj') load(page); }, 60000);
 })(window, document);

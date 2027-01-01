@@ -19,6 +19,8 @@ KADR - odtwarzacz na telewizor VIDAA
    Po instalacji ustaw w TV DNS z powrotem na automatyczny.
 
 Na komputerze: strzalki = pilot, Enter = OK, Esc = Wstecz.
+Mysza: klikanie i kolko, prawy przycisk = Wstecz. Twitch i Spotify dzialaja w zwyklej przegladarce,
+YouTube z telewizora w programie youtube-tv-lekki.zip.
 Dodatki mozna pozniej zmienic w dodatki.json; TV wczyta je przy starcie.
 
 TWITCH

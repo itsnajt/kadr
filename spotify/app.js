@@ -36,7 +36,7 @@
       ustaw(j.item, j.progress_ms + (j.is_playing ? (t1 - t0) / 2 : 0), j.is_playing, t1); pierwsze();
     });
   }
-  function sdkStan(s, blad) { if (blad) { toast('Spotify nie odtworzyło tego utworu na telewizorze.'); return; } if (!s || !s.track_window || !s.track_window.current_track) return; var t = s.track_window.current_track; G.dev = Sp.sdkId; G.devN = 'Telewizor (Kadr)'; G.los = s.shuffle; G.pow = ['off', 'context', 'track'][s.repeat_mode] || 'off'; t.duration_ms = s.duration; ustaw(t, s.position, !s.paused); }
+  function sdkStan(s, blad) { if (blad) { toast('Spotify nie odtworzyło tu tego utworu.'); return; } if (!s || !s.track_window || !s.track_window.current_track) return; var t = s.track_window.current_track; G.dev = Sp.sdkId; G.devN = Sp.pc ? 'Komputer (Kadr)' : 'Telewizor (Kadr)'; G.los = s.shuffle; G.pow = ['off', 'context', 'track'][s.repeat_mode] || 'off'; t.duration_ms = s.duration; ustaw(t, s.position, !s.paused); }
   function cmd(m, sc, b, po) {
     cicho = zeg() + 600; if (DEMO) return; var q = sc.indexOf('?') < 0 ? '?' : '&', id = G.dev || Sp.sdkId;
     Sp.api(m, sc + (id ? q + 'device_id=' + id : ''), b, function (j, st) {
@@ -169,7 +169,7 @@
   function przenies(id) { G.dev = id; Sp.api('PUT', 'me/player', { device_ids: [id], play: true }, function (j, st) { toast(st < 300 && st ? 'Gram na wybranym urządzeniu.' : 'Nie udało się przełączyć.'); setTimeout(poll, 800); }); }
   function urzadzenia(t, f) {
     var l = null; if (DEMO) { toast('To tylko pokaz, bez konta.'); return; }
-    lista(t, function () { return (l || []).map(function (x) { return { t: x.id === Sp.sdkId ? 'Ten telewizor' : x.name, v: x.is_active ? 'gra' : '', f: function () { zamknij(); f(x.id); } }; }).concat([{ t: 'Odśwież', f: bierz }]); }, function () { return !l ? 'Szukam urządzeń…' : (l.length ? '' : 'Nie widzę żadnego urządzenia. Otwórz Spotify na telefonie albo komputerze i naciśnij „Odśwież”. ') + (Sp.sdk === 'nie' ? 'Ten telewizor nie zagra sam: ' + Sp.czemu + '. Może za to pokazywać okładkę i tekst, a muzyka poleci z innego urządzenia.' : Sp.sdk === 'czeka' ? 'Telewizor jeszcze się łączy.' : ''); });
+    lista(t, function () { return (l || []).map(function (x) { return { t: x.id === Sp.sdkId ? (Sp.pc ? 'Ten komputer' : 'Ten telewizor') : x.name, v: x.is_active ? 'gra' : '', f: function () { zamknij(); f(x.id); } }; }).concat([{ t: 'Odśwież', f: bierz }]); }, function () { return !l ? 'Szukam urządzeń…' : (l.length ? '' : 'Nie widzę żadnego urządzenia. Otwórz Spotify na telefonie albo komputerze i naciśnij „Odśwież”. ') + (Sp.sdk === 'nie' ? (Sp.pc ? 'Ta karta' : 'Ten telewizor') + ' nie zagra sama: '.replace('sama', Sp.pc ? 'sama' : 'sam') + Sp.czemu + '. Może za to pokazywać okładkę i tekst, a muzyka poleci z innego urządzenia.' : Sp.sdk === 'czeka' ? 'Odtwarzacz jeszcze się łączy.' : ''); });
     function bierz() { Sp.api('GET', 'me/player/devices', null, function (j) { l = (j && j.devices || []).filter(function (x) { return x.id && !x.is_restricted; }); if (O && O.t === t) O.rys(); }); } bierz();
   }
   function tn(k, po) { return function () { cfg[k] = cfg[k] ? 0 : 1; zapisz(); if (po) po(); }; }
@@ -180,14 +180,14 @@
       l.push({ t: 'Gdzie gra', v: G.devN, f: function () { urzadzenia('Gdzie ma grać?', przenies); } }, { t: 'Tekst piosenki', v: cfg.tekst ? 'Tak' : 'Nie', f: tn('tekst', odn) });
       if (L) l.push({ t: 'Przesuń tekst', v: (pop > 0 ? '+' : '') + (pop / 1000).toFixed(1).replace('.', ',') + ' s', f: function (k) { pop = Math.max(-5000, Math.min(5000, pop + (k || 1) * 100)); ls('ks-pop-' + G.id, pop); przelicz(); } });
       l.push({ t: 'Tłumaczenie', v: cfg.tl ? 'Jeśli jest' : 'Nie', f: tn('tl', odn) }, { t: 'Efekty', v: cfg.fx ? 'Pełne' : 'Lekkie', f: tn('fx') }); if (!DEMO) l.push({ t: 'Wyloguj', f: function () { zamknij(); Sp.wyloguj(); } }); return l;
-    }, function () { return 'Jeśli telewizor zwalnia, ustaw efekty na lekkie.' + (L ? ' Gdy tekst się rozjeżdża, przesuń go strzałkami w lewo lub prawo.' : ''); });
+    }, function () { return 'Jeśli obraz się tnie, ustaw efekty na lekkie.' + (L ? ' Gdy tekst się rozjeżdża, przesuń go strzałkami w lewo lub prawo.' : ''); });
   }
 
   /* ================= pilot ================= */
   var WST = { 8: 1, 27: 1, 461: 1, 10009: 1 }, powt = 0, dol = 0, trz = false;
-  function jedz(e) { e.preventDefault(); e.stopPropagation(); }
+  function jedz(e) { if (e.ctrlKey || e.metaKey || e.altKey || e.keyCode > 111 && e.keyCode < 124) return; e.preventDefault(); e.stopPropagation(); }
   d.addEventListener('keydown', function (e) {
-    var c = e.keyCode; Sp.dotyk(); bezR = Date.now(); jedz(e);
+    if (e.ctrlKey || e.metaKey || e.altKey) return; H.classList.remove('mysz'); var c = e.keyCode; Sp.dotyk(); bezR = Date.now(); jedz(e);
     if (c === 13) { powt = e.repeat ? powt + 1 : 0; dol = 13; if (powt === 5 && !O && !lg.on) { trz = true; ustawienia(); } return; } if (c === 406 || c === 405) { if (O) zamknij(); else if (!lg.on) ustawienia(); return; }
     if (O) { var l = O.poz(); if (c === 38) O.i = (O.i + l.length - 1) % l.length; else if (c === 40) O.i = (O.i + 1) % l.length; else if ((c === 37 || c === 39) && l[O.i].v) l[O.i].f(c === 37 ? -1 : 1); else if (WST[c]) { zamknij(); return; } if (O) O.rys(); return; }
     if (lg.on) { lgKlaw(c, e); return; } if (c === 179 || c === 10252) { pauza(); return; } if (c === 415 && !G.gra || c === 19 && G.gra || c === 413 && G.gra) { pauza(); return; } if (c === 417 || c === 176 || c === 425) { skok(1); return; } if (c === 412 || c === 177 || c === 424) { skok(-1); return; }
@@ -203,11 +203,11 @@
   /* ================= logowanie ================= */
   var lg = { on: false, i: 0 }, prz = null;
   function lgRys() { if (!lg.r) { lg.r = el('div', 'lg', A); var i = el('div', 'lg-i', lg.r); lg.h = el('h1', '', i); lg.p = [el('p', '', i), el('p', '', i), el('p', '', i)]; lg.b = el('div', 'lg-b', i); lg.q = el('div', 'lg-q', lg.r); } lg.r.classList.toggle('on', lg.on); }
-  function guz() { var l = [{ t: 'Zobacz pokaz', f: function () { location.search = '?demo'; } }]; if (back) l.push({ t: 'Kadr', f: function () { location.href = back; } }); return l; }
+  function guz() { var l = Sp.pc ? [{ t: 'Zaloguj się', f: function () { if (lg.u) w.open(lg.u + '&k=1', '_blank'); } }] : []; l.push({ t: 'Zobacz pokaz', f: function () { location.search = '?demo'; } }); if (back) l.push({ t: 'Kadr', f: function () { location.href = back; } }); return l; }
   function lgGuz() { lg.b.textContent = ''; guz().forEach(function (x, i) { el('div', 'kl-btn' + (i === lg.i ? ' kl-f' : ''), lg.b, x.t); }); }
   function logowanie(bl) {
-    lg.on = true; lgRys(); pokaz(false); text(lg.h, 'Spotify na telewizorze'); text(lg.p[0], bl || 'Zeskanuj kod telefonem i zaloguj się w Spotify. Telewizor połączy się sam.'); text(lg.p[1], 'Za pierwszym razem telefon pokaże, jak założyć darmowy Client ID. Trwa to ok. 2 minuty.'); text(lg.p[2], 'Potrzebne jest konto Premium, tego wymaga Spotify.'); lgGuz(); lg.q.textContent = '';
-    if (prz) prz(); var s = function () { prz = Sp.paruj(function (u) { var q = w.qrcode(0, 'M'); q.addData(u); q.make(); lg.q.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); }, function (ok, b, o) { if (ok) wejdz(); else logowanie(b === 'siec' ? 'Brak połączenia ze Spotify. Zeskanuj nowy kod.' : 'Spotify odrzuciło logowanie (' + (o || b) + '). Zeskanuj nowy kod.'); }); };
+    lg.on = true; lgRys(); pokaz(false); text(lg.h, Sp.pc ? 'Spotify w Kadrze' : 'Spotify na telewizorze'); text(lg.p[0], bl || (Sp.pc ? 'Naciśnij „Zaloguj się”. Otworzy się nowa karta, a Kadr połączy się sam. Możesz też zeskanować kod telefonem.' : '') || 'Zeskanuj kod telefonem i zaloguj się w Spotify. Telewizor połączy się sam.'); text(lg.p[1], 'Za pierwszym razem zobaczysz, jak założyć darmowy Client ID. Trwa to ok. 2 minuty.'); text(lg.p[2], 'Potrzebne jest konto Premium, tego wymaga Spotify.'); lgGuz(); lg.q.textContent = '';
+    if (prz) prz(); var s = function () { prz = Sp.paruj(function (u) { lg.u = u; var q = w.qrcode(0, 'M'); q.addData(u); q.make(); lg.q.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); }, function (ok, b, o) { if (ok) wejdz(); else logowanie(b === 'siec' ? 'Brak połączenia ze Spotify. Zeskanuj nowy kod.' : 'Spotify odrzuciło logowanie (' + (o || b) + '). Zeskanuj nowy kod.'); }); };
     if (w.qrcode) s(); else { var x = d.createElement('script'); x.src = 'qr.min.js'; x.onload = s; d.head.appendChild(x); }
   }
   function lgKlaw(c) { var l = guz(); if (c === 37) lg.i = Math.max(0, lg.i - 1); else if (c === 39) lg.i = Math.min(l.length - 1, lg.i + 1); else if (WST[c] && back) { location.href = back; return; } lgGuz(); }
@@ -222,7 +222,44 @@
   function demoOk(i, s) { var c = d.createElement('canvas'); c.width = c.height = s; var x = c.getContext('2d'), P = [['#ff5e3a', '#ff2a68', '#5856d6'], ['#1d976c', '#93f9b9', '#0b486b'], ['#f7971e', '#ffd200', '#d53369'], ['#00c6ff', '#0072ff', '#7b2ff7'], ['#ee9ca7', '#b24592', '#333399'], ['#34e89e', '#0f3443', '#f9d423'], ['#c31432', '#240b36', '#ff9966']][i % 7], g = x.createLinearGradient(0, 0, s, s); g.addColorStop(0, P[0]); g.addColorStop(1, P[2]); x.fillStyle = g; x.fillRect(0, 0, s, s); x.fillStyle = P[1]; x.globalAlpha = .85; x.beginPath(); x.arc(s * (.3 + .07 * i), s * .62, s * .27, 0, 7); x.fill(); x.fillStyle = '#fff'; x.globalAlpha = .28; x.beginPath(); x.arc(s * .7, s * (.25 + .04 * i), s * .14, 0, 7); x.fill(); return c.toDataURL(); }
   function demoRz() { var t = ['Okna', 'Neon', 'Piasek', 'Fala', 'Zmierzch', 'Las', 'Żar'], im = t.map(function (x, i) { return demoOk(i, 400); }); function r(n, s, o) { return { t: n, c: 0, k: t.map(function (x, i) { var j = (i + o) % 7; return { uri: 'demo:' + n + i, t: t[j] + s, s: 'Pokaz', i: im[j], d: im[j], typ: 'Pokaz' }; }) }; } return [r('Ostatnio słuchane', '', 0), r('Twoje playlisty', ' mix', 2), r('Zapisane albumy', ' LP', 4)]; }
 
-  buduj(); budujNp(); petla(); w.addEventListener('resize', function () { odNowa(); });
+  buduj(); budujNp();
+  /* ================= mysz i komputer ================= */
+  if (Sp.pc) H.classList.add('pc');
+  function ktory(e, c) { while (e && e !== A && e.classList) { if (e.classList.contains(c)) return e; e = e.parentNode; } return null; }
+  function nr(e) { return [].indexOf.call(e.parentNode.childNodes, e); }
+  function pelny() { if (d.fullscreenElement) d.exitFullscreen(); else if (H.requestFullscreen) H.requestFullscreen(); }
+  function wroc() { if (O) zamknij(); else if (lg.on) { if (back) location.href = back; } else if (np.on) { pokaz(false); wczytaj(); } else klawisz(27, {}); }
+  var ms = el('div', 'ms', A), kolo = 0, myszT = 0;
+  [['Wróć', wroc], ['Opcje', function () { if (O) zamknij(); else if (!lg.on) ustawienia(); }, ' ms-op'], ['Pełny ekran', pelny]].forEach(function (x) { el('div', 'ms-b' + (x[2] || ''), ms, x[0]).fn = x[1]; });
+  n.str = el('div', 'kl-str', n.lo); el('div', '', n.str, '‹').k = 37; el('div', '', n.str, '›').k = 39;
+  d.addEventListener('mousemove', function (e) {
+    if (!e.movementX && !e.movementY) return; H.classList.add('mysz'); clearTimeout(myszT); myszT = setTimeout(function () { H.classList.remove('mysz'); }, 3000); bezR = Date.now();
+    var x; if (O) { if ((x = ktory(e.target, 'ok-p')) && nr(x) - 1 !== O.i) { O.i = nr(x) - 1; [].forEach.call(O.l.querySelectorAll('.ok-p'), function (p, i) { p.classList.toggle('kl-f', i === O.i); }); } return; }
+    if (lg.on) { if ((x = ktory(e.target, 'kl-btn')) && nr(x) !== lg.i) { lg.i = nr(x); [].forEach.call(lg.b.childNodes, function (p, i) { p.classList.toggle('kl-f', i === lg.i); }); } return; }
+    if (np.on) return; if ((x = ktory(e.target, 'kl-tab'))) { if (strefa !== 'nav' || navI !== nr(x)) { strefa = 'nav'; navI = nr(x); rysuj(); } return; }
+    if ((x = ktory(e.target, 'kl-card'))) { var R = rz(), i = kart.indexOf(x); if (R && i < (str === 'szukaj' ? 8 : 6) && R.k[R.off + i] && (strefa !== 'karty' || R.c !== R.off + i || str === 'szukaj' && F.z === 'kl')) { strefa = 'karty'; F.z = 'kr'; R.c = R.off + i; rysuj(); } return; }
+  });
+  d.addEventListener('click', function (e) {
+    var t = e.target, x, i; Sp.dotyk(); bezR = Date.now(); if ((x = ktory(t, 'ms-b'))) { x.fn(); return; }
+    if (O) { if ((x = ktory(t, 'ok-p'))) { var o = O, z; O.i = nr(x) - 1; z = O.poz()[O.i]; if (z) z.f(); if (O === o) O.rys(); } else if (!ktory(t, 'ok-l')) zamknij(); return; }
+    if (lg.on) { if ((x = ktory(t, 'kl-btn'))) { lg.i = nr(x); lgOk(); } return; }
+    if (np.on) {
+      for (i in N.g) if (N.g[i].contains(t)) { if (i === 'gra') pauza(); else if (i === 'wst') skok(-1); else if (i === 'dal') skok(1); else if (i === 'los') { G.los = !G.los; rysujStan(); cmd('PUT', 'me/player/shuffle?state=' + G.los); } else { G.pow = { off: 'context', context: 'track', track: 'off' }[G.pow]; rysujStan(); cmd('PUT', 'me/player/repeat?state=' + G.pow); } return; }
+      if ((x = ktory(t, 'np-p'))) { var b = x.getBoundingClientRect(); przewin((e.clientX - b.left) / b.width * G.dl); return; } if (N.ok === t) { pauza(); return; }
+      if (L && (x = ktory(t, 'ln')) && (i = lnE.indexOf(x)) >= 0 && !L[i].kr) { clearTimeout(wybT); wyb = -1; przewin(L[i].t + pop); uloz(idx); } return;
+    }
+    if (t.k && t.parentNode === n.str) { strefa = 'karty'; if (str === 'szukaj') F.z = 'kr'; klawisz(t.k, {}); return; }
+    if ((x = ktory(t, 'kl-tab'))) { strefa = 'nav'; navI = nr(x); ok(); return; }
+    if ((x = ktory(t, 'kf-k'))) { strefa = 'karty'; F.z = 'kl'; n.k.forEach(function (r, y) { var j = r.indexOf(x); if (j >= 0) { F.r = y; F.c = j; } }); ok(); return; }
+    if ((x = ktory(t, 'kl-card'))) { var R = rz(); i = (R.off || 0) + kart.indexOf(x); if (R.k[i]) { strefa = 'karty'; F.z = 'kr'; R.c = i; rysuj(); graj(R.k[i], R); } return; }
+    if (t === n.nx) { strefa = 'karty'; klawisz(40, {}); return; } if (PG.start.bl && str === 'start') wczytaj();
+  });
+  d.addEventListener('contextmenu', function (e) { e.preventDefault(); wroc(); });
+  d.addEventListener('wheel', function (e) {
+    var t = Date.now(), v = Math.abs(e.deltaX) > Math.abs(e.deltaY), k = v ? e.deltaX : e.deltaY; if (Math.abs(k) < 4 || t - kolo < (np.on ? 60 : 170) || lg.on || O) return; kolo = t; bezR = t;
+    if (np.on) { if (!v) wybierz(k > 0 ? 1 : -1); return; } if (strefa === 'nav') strefa = 'karty'; var P = PG[str]; if (v) { if (str === 'szukaj') F.z = 'kr'; klawisz(k > 0 ? 39 : 37, {}); } else if (k > 0) { if (str === 'szukaj') F.z = 'kr'; klawisz(40, {}); } else if (P.r) klawisz(38, {});
+  }, { passive: true });
+  petla(); w.addEventListener('resize', function () { odNowa(); });
   // Czcionka wczytuje sie przy pierwszym tekscie i zmienia wysokosci linijek
   function odNowa() { if (!L) return; H.classList.add('zaraz'); wys(); uloz(wyb >= 0 ? wyb : idx, wyb >= 0); void N.ly.offsetWidth; H.classList.remove('zaraz'); }
   if (d.fonts) { if (d.fonts.load) d.fonts.load('700 40px InterV', 'aą').then(odNowa, function () {}); if (d.fonts.addEventListener) d.fonts.addEventListener('loadingdone', odNowa); }

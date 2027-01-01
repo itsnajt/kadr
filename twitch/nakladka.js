@@ -2,6 +2,7 @@
    czat z emotkami 7TV, BTTV i FFZ, odbieranie punktow i dropow, wybor drogi obrazu, menu. Skladnia pod stare telewizory. */
 (function (w, d) {
   'use strict';
+  var pc = /Windows|Macintosh|CrOS|X11; Linux x86_64/.test(navigator.userAgent) && !/vidaa|hisense|smart-?tv/i.test(navigator.userAgent);
   var CID = 'ue6666qo983tsx6so1t0vnawi233wa', KT = w.__KT, HOME = KT.home;
   var DEF = { czat: 'obok', rozmiar: 1, seven: 1, bttv: 1, ffz: 1, ruch: 1, punkty: 1, dropy: 1, cisza: 1, wyglad: 'lekki', obraz: 'auto', jakosc: 'auto' };
   var cfg = {}, k;
@@ -176,17 +177,17 @@
     if (!emb) return; if (!barEl) { barEl = el('div', 'kt-pasek', emb); el('div', 'kt-t1', barEl); el('div', 'kt-t2', barEl); el('div', 'kt-t3', barEl); }
     var s = info && info.stream, c = barEl.childNodes;
     c[0].textContent = info ? info.displayName : (chan || ''); c[1].textContent = s ? s.title : '';
-    c[2].textContent = (s ? [s.game && s.game.displayName, s.viewersCount.toLocaleString('pl-PL') + ' widzów', ms(s.createdAt)].filter(Boolean).join('  ·  ') + '  ·  ' : '') + 'OK: pauza, góra/dół: ' + (P && P.getMuted && P.getMuted() ? 'włącz dźwięk' : 'wycisz') + ', przytrzymaj OK: menu';
+    c[2].textContent = (s ? [s.game && s.game.displayName, s.viewersCount.toLocaleString('pl-PL') + ' widzów', ms(s.createdAt)].filter(Boolean).join('  ·  ') + (pc ? '' : '  ·  ') : '') + (pc ? '' : 'OK: pauza, góra/dół: ' + (P && P.getMuted && P.getMuted() ? 'włącz dźwięk' : 'wycisz') + ', przytrzymaj OK: menu');
   }
   function quality(q) { if (!P || !P.getQualities) return; var l = P.getQualities().map(function (x) { return x.group || x.name; }), t = 'auto'; if (q === 'max') t = 'chunked'; else if (q !== 'auto') l.forEach(function (g) { if (t === 'auto' && g.indexOf(q + 'p') === 0) t = g; }); try { P.setQuality(t); } catch (e) {} }
   function embOpen(o) {
     embClose(); emb = el('div', 'kt-okno', root); var h = el('div', 'kt-gra', emb); h.id = 'kt-gra'; var me = emb;
     if (o.clip) { var f = el('iframe', '', h); f.allow = 'autoplay; fullscreen'; f.src = 'https://clips.twitch.tv/embed?autoplay=true&parent=' + location.hostname + '&clip=' + encodeURIComponent(o.clip); layout(); return; }
     function go() {
-      if (emb !== me) return; o.width = '100%'; o.height = '100%'; o.parent = [location.hostname]; o.autoplay = true; o.controls = false; o.muted = false;
+      if (emb !== me) return; o.width = '100%'; o.height = '100%'; o.parent = [location.hostname]; o.autoplay = true; o.controls = pc; o.muted = false;
       P = new w.Twitch.Player('kt-gra', o); var T = w.Twitch.Player;
       P.addEventListener(T.PLAYING, function () { if (cfg.jakosc !== 'auto' && !me.q) { me.q = 1; quality(cfg.jakosc); } });
-      if (T.PLAYBACK_BLOCKED) P.addEventListener(T.PLAYBACK_BLOCKED, function () { P.setMuted(true); P.play(); toast('Telewizor wyciszył start. Naciśnij OK, żeby włączyć dźwięk.', 8000); me.cisza = 1; });
+      if (T.PLAYBACK_BLOCKED) P.addEventListener(T.PLAYBACK_BLOCKED, function () { P.setMuted(true); P.play(); toast('Start jest wyciszony. Naciśnij OK, żeby włączyć dźwięk.', 8000); me.cisza = 1; });
       P.addEventListener(T.OFFLINE, function () { toast('Kanał jest offline.', 8000); });
       P.addEventListener(T.READY, function () { try { d.activeElement.blur(); w.focus(); } catch (e) {} });
       bar();
@@ -277,8 +278,23 @@
     else if ((c === 37 || c === 39) && P && !chan) { P.seek(Math.max(0, P.getCurrentTime() + (c === 37 ? -10 : 10))); toast(c === 37 ? '10 s wstecz' : '10 s do przodu', 1200); }
     else if (c === 39 || c === 37) { cfg.czat = cfg.czat === 'brak' ? 'obok' : 'brak'; save(); layout(); }
   }
-  w.addEventListener('keydown', key, true);
+
+  /* ---------- mysz i komputer ---------- */
+  var H = d.documentElement, msT = 0, pas = el('div', 'ms', root); if (pc) H.classList.add('kt-pc', 'pc');
+  function wroc() { if (menu) closeMenu(); else if (V && V.on) V.key(27, {}); else history.back(); }
+  [['Wróć', wroc], ['Opcje', function () { if (menu) closeMenu(); else openMenu(); }, 'ms-op'], ['Czat', function () { cfg.czat = cfg.czat === 'brak' ? 'obok' : 'brak'; save(); layout(); }, 'ms-cz'], ['Pełny ekran', function () { if (d.fullscreenElement) d.exitFullscreen(); else if (H.requestFullscreen) H.requestFullscreen(); }]].forEach(function (x) { var b = el('div', 'ms-b' + (x[2] ? ' ' + x[2] : ''), pas, x[0]); b.addEventListener('click', function (e) { e.stopPropagation(); x[1](); }); });
+  ['mousedown', 'mouseup'].forEach(function (t) { pas.addEventListener(t, function (e) { e.stopPropagation(); }); });
+  w.addEventListener('mousemove', function (e) {
+    if (!e.movementX && !e.movementY) return; H.classList.add('mysz'); clearTimeout(msT); msT = setTimeout(function () { H.classList.remove('mysz'); }, 3000);
+    var l = menu && menu.querySelectorAll('.kt-poz'); if (l) [].forEach.call(l, function (r, i) { if (r.contains(e.target) && i !== cur) { cur = i; [].forEach.call(l, function (q, j) { q.classList.toggle('kt-on', j === i); }); } });
+  }, true);
+  root.addEventListener('click', function (e) {
+    if (!menu || !menu.contains(e.target)) return; e.stopPropagation(); var j = -1; [].forEach.call(menu.querySelectorAll('.kt-poz'), function (r, i) { if (r.contains(e.target)) j = i; });
+    if (j >= 0) { cur = j; items[j].f(); if (menu) draw(); } else if (e.target === menu) closeMenu();
+  });
+  w.addEventListener('contextmenu', function (e) { e.preventDefault(); wroc(); });
+  w.addEventListener('keydown', function (e) { if (e.ctrlKey || e.metaKey || e.altKey || e.keyCode > 111 && e.keyCode < 124) return; H.classList.remove('mysz'); key(e); }, true);
   w.addEventListener('keyup', function (e) { if (e.keyCode === 13 && held) { held = down = false; app = null; rep = 0; eat(e); } else if (e.kt) return; else if (e.keyCode === 13 && app) { var cel = app; app = null; eat(e); if (!menu) { send('keydown', cel); send('keyup', cel); } } else if (e.keyCode === 13 && down) { down = false; eat(e); if (!menu) { if (V && V.on) V.ok(); else pp(); } } else if (emb || menu || V && V.on) e.stopImmediatePropagation(); }, true);
   w.addEventListener('blur', function () { if (emb) setTimeout(function () { w.focus(); }, 50); }); // okienko nie moze zabrac pilota
-function hint() { if (get('kt-info')) return; set('kt-info', 1); setTimeout(function () { toast('Przytrzymaj OK, żeby otworzyć menu z czatem, emotkami, punktami i dropami.', 8000); }, 6000); }
+function hint() { if (get('kt-info')) return; set('kt-info', 1); setTimeout(function () { toast((pc ? 'Porusz myszą i kliknij „Opcje” (albo przytrzymaj Enter)' : 'Przytrzymaj OK') + ', żeby otworzyć menu z czatem, emotkami, punktami i dropami.', 8000); }, 6000); }
 })(window, document);

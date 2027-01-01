@@ -20,12 +20,15 @@
   if (q.error) { napis('Nie udało się', 'Spotify nie dało zgody (' + q.error + '). Zeskanuj kod z telewizora jeszcze raz.'); return; }
   if (q.code && /^kadr-\w{20,}$/.test(q.state)) {
     history.replaceState(null, '', location.pathname); napis('Łączę z telewizorem…', '');
+    var tu = ''; try { tu = localStorage.getItem('ks-tu'); } catch (e) {}
+    if (tu === q.state) { localStorage.setItem('ks-kod', JSON.stringify({ p: q.state, kod: q.code, cid: cid })); napis('Gotowe', 'Kadr zaraz się połączy. Możesz zamknąć tę kartę.'); setTimeout(function () { window.close(); }, 1200); return; }
     var x = new XMLHttpRequest(); x.open('POST', 'https://ntfy.sh/' + q.state); x.onload = function () { if (x.status === 200) napis('Gotowe', 'Telewizor za chwilę się połączy. Możesz zamknąć tę stronę.'); else napis('Nie udało się', 'Serwer pośredni odpowiedział ' + x.status + '. Zeskanuj kod jeszcze raz.'); };
     x.onerror = function () { napis('Nie udało się', 'Brak połączenia z serwerem pośrednim. Zeskanuj kod jeszcze raz.'); }; x.send(JSON.stringify({ kod: q.code, cid: cid })); return;
   }
   if (!/^kadr-\w{20,}$/.test(H.p || '') || !/^[\w-]{43}$/.test(H.c || '')) { napis('Zeskanuj kod z telewizora', 'Otwórz Spotify w Kadrze na telewizorze i zeskanuj kod QR aparatem telefonu.'); return; }
+  try { if (H.k === '1') { localStorage.setItem('ks-tu', H.p); $('h').textContent = 'Połącz Spotify z Kadrem'; } else localStorage.removeItem('ks-tu'); } catch (e) {}
   $('r').textContent = Sp.red; $('b').hidden = false;
-  function pokaz(f) { $('f').hidden = !f; $('i').hidden = f; $('o').textContent = f ? 'Robisz to tylko raz. Spotify wymaga, żeby każdy używał własnej darmowej „aplikacji” w panelu programisty.' : 'Zaloguj się, a telewizor połączy się sam.'; }
+  function pokaz(f) { $('f').hidden = !f; $('i').hidden = f; $('o').textContent = f ? 'Robisz to tylko raz. Spotify wymaga, żeby każdy używał własnej darmowej „aplikacji” w panelu programisty.' : H.k === '1' ? 'Zaloguj się, a Kadr połączy się sam.' : 'Zaloguj się, a telewizor połączy się sam.'; }
   pokaz(!cid); $('inny').onclick = function (e) { e.preventDefault(); $('c').value = cid; pokaz(true); };
   $('b').onclick = function () { if (!$('f').hidden) { var v = $('c').value.trim().toLowerCase(); if (!/^[0-9a-f]{32}$/.test(v)) { $('z').hidden = false; return; } cid = v; try { localStorage.setItem('ks-cid', v); } catch (e) {} } location.href = Sp.adres(cid, H.c, H.p); };
 })();

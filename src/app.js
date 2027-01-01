@@ -10,12 +10,17 @@ const top = () => stack[stack.length - 1] || root;
 const NAV = [['home', 'Start', Home], ['find', 'Szukaj', Search], ['film', 'Filmy', () => Browse('movie')], ['tv', 'Seriale', () => Browse('series')], ['star', 'Anime', () => Browse('anime')], ['list', 'Moja lista', Mine], ['set', 'Ustawienia', Settings], ['user', 'Profil', null], ['yt', 'YouTube', null, openYT], ['tw', 'Twitch', null, openTw], ['sp', 'Spotify', null, openSp]];
 // Telewizor to wszystko, co nie jest wyraznie komputerem ani telefonem: VIDAA roznie sie przedstawia
 const onTV = TV || Object.keys(window).some((k) => /^(Hisense_|vidaa)/i.test(k)) || !/Windows|Macintosh|CrOS|iPhone|iPad|Android|x86_64|i686/i.test(navigator.userAgent);
+const onPhone = !onTV && /iPhone|iPad|Android/i.test(navigator.userAgent);
 function openYT() {
-  if (!onTV) { window.open('https://www.youtube.com/', '_blank'); return; } // wersja z telewizora nie dziala w zwyklej przegladarce
+  if (onPhone) { window.open('https://www.youtube.com/', '_blank'); return; }
+  if (!onTV) { // przegladarka na komputerze nie wpuszcza wersji z telewizora na youtube.com, robi to osobny program
+    dialog('YouTube', 'YouTube z telewizora, bez reklam, działa na komputerze w osobnym programie na Windows. Wypakuj go i uruchom „YouTube TV lekki”. W samej przeglądarce otworzy się zwykły YouTube.', [{ t: 'Zwykły YouTube', ic: 'play', fn: () => window.open('https://www.youtube.com/', '_blank') }, { t: 'Pobierz program', fn: () => { location.href = 'https://itsnajt.github.io/kadr/youtube-tv-lekki.zip'; } }, { t: 'Anuluj' }]);
+    return;
+  }
   toast('Otwieram YouTube…'); location.href = 'https://itsnajt.github.io/kadr/yt/index.html?back=' + encodeURIComponent(location.href.split(/[?#]/)[0]);
 }
 function openTw() {
-  if (!onTV) { window.open('https://www.twitch.tv/', '_blank'); return; }
+  if (onPhone) { window.open('https://www.twitch.tv/', '_blank'); return; }
   toast('Otwieram Twitcha…'); location.href = 'https://itsnajt.github.io/kadr/twitch/index.html?back=' + encodeURIComponent(location.href.split(/[?#]/)[0]);
 }
 function openSp() { toast('Otwieram Spotify…'); location.href = 'https://itsnajt.github.io/kadr/spotify/index.html?back=' + encodeURIComponent(location.href.split(/[?#]/)[0]); }
@@ -698,22 +703,22 @@ function startPC(go) {
   addEventListener('pageshow', (e) => { if (e.persisted && !dead) begin(false); });
   begin(!(nav && nav.type === 2));
 }
-// Pierwszy ekran na telewizorze: YouTube wlacza sie sam, chyba ze ktos ruszy pilotem i wybierze cos innego.
+// Pierwszy ekran: na telewizorze YouTube wlacza sie sam, chyba ze ktos ruszy pilotem. Na komputerze czeka na wybor.
 function startYT(next) {
   $('splash').style.display = 'none';
-  const s = new Screen(), t = h('h2', 'wide', 'YouTube'), d = h('p'), btns = new Btns([], 'sm', 190);
+  const s = new Screen(), t = h('h2', 'wide', onTV ? 'YouTube' : 'Kadr'), d = h('p'), btns = new Btns([], 'sm', 190);
   const el = h('div', 'st yt', h('div', 'lk', $('splash').firstChild.cloneNode(true), h('span', '', ic('yt'))), t, d, h('div', 'bar', h('i')), btns.el);
   let timer, end = 0, dead = false;
   const halt = () => { clearInterval(timer); el.className = 'st yt'; d.textContent = 'Wybierz, co włączyć'; };
-  const start = () => { halt(); d.textContent = 'Otwieram…'; openYT(); };
+  const start = () => { halt(); if (onTV) d.textContent = 'Otwieram…'; openYT(); };
   const other = () => { if (dead) return; dead = true; halt(); L.close(); next(); };
-  const list = () => [{ t: 'YouTube', ic: 'play', fn: start }, { t: 'Twitch', ic: 'tw', fn: () => { halt(); openTw(); } }, { t: 'Spotify', ic: 'sp', fn: () => { halt(); openSp(); } }, { t: 'Filmy i seriale', ic: 'film', fn: other }, { t: db.get('noyt') ? 'Włączaj YouTube sam' : 'Nie włączaj sam', fn: () => { db.set('noyt', db.get('noyt') ? 0 : 1); halt(); btns.set(list()); toast(db.get('noyt') ? 'Od teraz Kadr zapyta, co włączyć' : 'Od teraz YouTube włączy się sam'); } }];
+  const list = () => [{ t: 'YouTube', ic: 'play', fn: start }, { t: 'Twitch', ic: 'tw', fn: () => { halt(); openTw(); } }, { t: 'Spotify', ic: 'sp', fn: () => { halt(); openSp(); } }, { t: 'Filmy i seriale', ic: 'film', fn: other }].concat(!onTV ? [] : [{ t: db.get('noyt') ? 'Włączaj YouTube sam' : 'Nie włączaj sam', fn: () => { db.set('noyt', db.get('noyt') ? 0 : 1); halt(); btns.set(list()); toast(db.get('noyt') ? 'Od teraz Kadr zapyta, co włączyć' : 'Od teraz YouTube włączy się sam'); } }]);
   btns.set(list()); s.zones([btns]);
   const L = layer(el, s, () => { other(); return true; }), key = L.key;
   L.key = (k) => { if (k !== 'ok') halt(); return key(k); };
   addEventListener('pageshow', (e) => { if (e.persisted && !dead) halt(); });
   const nav = performance.navigation; halt();
-  if (db.get('noyt') || nav && nav.type === 2) return;
+  if (!onTV || db.get('noyt') || nav && nav.type === 2) return;
   // w czasie odliczania pobieramy pliki, zeby potem ruszyl od razu
   const yt = 'https://itsnajt.github.io/kadr/yt/', warm = (u, f) => { const x = new XMLHttpRequest(); x.open('GET', yt + u); if (f) x.onload = () => f(x.responseText.trim()); x.send(); }, pc = h('link');
   pc.rel = 'preconnect'; pc.href = 'https://www.youtube.com'; document.head.appendChild(pc);
@@ -733,7 +738,7 @@ else {
 const main = () => {
 if (C.viaPC()) Promise.race([pull(), new Promise((ok) => setTimeout(ok, 3000))]).then(boot, boot); else if (location.protocol === 'https:' && (C.lastPC() || TV && !cfg.server && !db.get('nopc'))) startPC(boot); else boot();
 };
-if (onTV && !direct) startYT(main); else main();
+if (!onPhone && !direct) startYT(main); else main();
 // strona podana przez program na komputerze, ale bez zapisanego (albo ze starym) adresem
 if (C.viaPC()) listen(-1);
 else if (location.protocol === 'http:') C.getText('/r/qr.svg', 4000).then((t) => { if (t.indexOf('<svg') !== 0) return; cfg.server = location.origin + '/s'; C.saveCfg(); listen(-1); if (root && root.enter && !stack.length && !layers.length) root.enter(); }, () => {});
