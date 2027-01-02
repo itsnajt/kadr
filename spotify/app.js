@@ -17,43 +17,73 @@
   function czas(ms) { var s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
 
   /* ================= stan odtwarzania ================= */
-  var G = { id: '', gra: false, poz: 0, kiedy: 0, dl: 0, dev: '', devN: '', los: false, pow: 'off' };
+  var G = { id: '', gra: false, poz: 0, kiedy: 0, dl: 0, dev: '', devN: '', los: false, pow: 'off', gl: -1, t: null }, wst = false;
   function zeg() { return w.performance.now(); }
   function teraz() { return Math.min(G.dl || 1e9, G.gra ? G.poz + zeg() - G.kiedy : G.poz); }
   function ustaw(t, poz, gra, at) {
     var nowy = t && t.id !== G.id, roz = Math.abs(poz - teraz()), zm = gra !== G.gra;
-    if (t) { G.id = t.id || t.uri; G.uri = t.uri; G.tyt = t.name; G.art = kto(t.artists) || t.show && t.show.name || ''; G.arty = (t.artists || []).map(function (a) { return a.name; }); G.dl = t.duration_ms; G.img = obr(t.album && t.album.images || t.images, 300); G.img2 = obr(t.album && t.album.images || t.images, 60); }
+    if (nowy && G.t && !wst) { byly.push(G.t); byly = byly.slice(-20); } if (t) { G.t = t; G.id = t.id || t.uri; G.uri = t.uri; G.tyt = t.name; G.art = kto(t.artists) || t.show && t.show.name || ''; G.arty = (t.artists || []).map(function (a) { return a.name; }); G.dl = t.duration_ms; G.img = obr(t.album && t.album.images || t.images, 300); G.img2 = obr(t.album && t.album.images || t.images, 60); }
     if (nowy || zm || roz > 350) { G.poz = poz; G.kiedy = at || zeg(); G.gra = gra; if (!nowy) przelicz(); }
-    if (nowy) nowyUtwor(); rysujStan();
+    if (nowy) { if (kol[0] && kol[0].id === t.id) kol.shift(); nowyUtwor(); if (kol.length < 3 || !ocz) kolejka(); } rysujStan();
   }
-  var pollT = 0, cicho = 0;
+  var pollT = 0, cicho = 0, ocz = null, kol = [], byly = [], kolT = 0;
+  function oczekuj(o) { ocz = ocz || {}; for (var k in o) ocz[k] = o[k]; ocz.do = zeg() + 4000; }
+  function zgodne(j) { return !(ocz.id && j.item.id !== ocz.id || ocz.gra !== undefined && j.is_playing !== ocz.gra || ocz.los !== undefined && j.shuffle_state !== ocz.los || ocz.pow !== undefined && j.repeat_state !== ocz.pow || ocz.poz && Math.abs(j.progress_ms - teraz()) > 2500 || ocz.gl !== undefined && j.device && Math.abs(j.device.volume_percent - ocz.gl) > 3); }
+  // Nastepne utwory bierzemy z wyprzedzeniem, wiec „dalej” zmienia ekran od razu
+  function kolejka() { clearTimeout(kolT); if (DEMO) return; var id = G.id; kolT = setTimeout(function () { Sp.api('GET', 'me/player/queue', null, function (j, st) { if (st === 200 && j && id === G.id) kol = (j.queue || []).filter(function (x) { return x && x.id; }).slice(0, 12); }); }, 1200); }
   function poll() {
     clearTimeout(pollT); if (DEMO || !Sp.zalogowany() || d.hidden) { pollT = setTimeout(poll, 3000); return; }
     var t0 = zeg(); Sp.api('GET', 'me/player?additional_types=track,episode', null, function (j, st) {
       var t1 = zeg(), zost = G.gra ? G.dl - teraz() : 1e9; pollT = setTimeout(poll, Math.max(700, Math.min(np.on ? 4000 : 7000, zost + 400))); if (t0 < cicho) return;
+      if (ocz && st === 200 && j && j.item) { if (zeg() < ocz.do && !zgodne(j)) { clearTimeout(pollT); pollT = setTimeout(poll, 900); return; } ocz = null; } else if (ocz && zeg() < ocz.do) return;
       if (st === 204 || st === 200 && (!j || !j.item)) { if (j && j.device) { G.dev = j.device.id; G.devN = j.device.name; } if (G.gra) { G.gra = false; przelicz(); rysujStan(); } return; } if (st !== 200) return;
-      G.dev = j.device && j.device.id || ''; G.devN = j.device && j.device.name || ''; G.los = j.shuffle_state; G.pow = j.repeat_state; if (G.dev && G.dev === Sp.sdkId) { rysujStan(); return; }
+      G.dev = j.device && j.device.id || ''; G.devN = j.device && j.device.name || ''; G.los = j.shuffle_state; G.pow = j.repeat_state; G.gl = j.device && j.device.supports_volume !== false && j.device.volume_percent != null ? j.device.volume_percent : -1; if (G.dev && G.dev === Sp.sdkId) { rysujStan(); return; }
       ustaw(j.item, j.progress_ms + (j.is_playing ? (t1 - t0) / 2 : 0), j.is_playing, t1); pierwsze();
     });
   }
-  function sdkStan(s, blad) { if (blad) { toast('Spotify nie odtworzyło tu tego utworu.'); return; } if (!s || !s.track_window || !s.track_window.current_track) return; var t = s.track_window.current_track; G.dev = Sp.sdkId; G.devN = Sp.pc ? 'Komputer (Kadr)' : 'Telewizor (Kadr)'; G.los = s.shuffle; G.pow = ['off', 'context', 'track'][s.repeat_mode] || 'off'; t.duration_ms = s.duration; ustaw(t, s.position, !s.paused); }
+  function sdkStan(s, blad) { if (blad) { toast('Spotify nie odtworzyło tu tego utworu.'); return; } if (!s || !s.track_window || !s.track_window.current_track) return; var t = s.track_window.current_track; G.dev = Sp.sdkId; G.devN = Sp.pc ? 'Komputer (Kadr)' : 'Telewizor (Kadr)'; G.los = s.shuffle; G.pow = ['off', 'context', 'track'][s.repeat_mode] || 'off'; t.duration_ms = s.duration; if (ocz && zeg() < ocz.do && ocz.id && t.id !== ocz.id) return; if (G.gl < 0) G.gl = 100; ustaw(t, s.position, !s.paused); }
+  // Polecenia ida po kolei. Nowsze tego samego rodzaju zastepuje to, ktore jeszcze czeka.
+  var czk = [], leci = false;
   function cmd(m, sc, b, po) {
-    cicho = zeg() + 600; if (DEMO) return; var q = sc.indexOf('?') < 0 ? '?' : '&', id = G.dev || Sp.sdkId;
-    Sp.api(m, sc + (id ? q + 'device_id=' + id : ''), b, function (j, st) {
-      if (st === 404 || !id && st >= 400) { urzadzenia('Gdzie ma grać?', function (x) { G.dev = x; cmd(m, sc, b, po); }); return; }
-      if (st === 403) toast(j && j.error && /premium/i.test(j.error.reason + j.error.message) ? 'Sterowanie wymaga Spotify Premium.' : 'To urządzenie na to nie pozwala.'); else if (st === 429) toast('Spotify prosi o chwilę przerwy.'); else if (!st) toast('Brak połączenia ze Spotify.'); else if (po) po(); clearTimeout(pollT); pollT = setTimeout(poll, 700);
+    cicho = zeg() + 400; if (DEMO) return; var p = sc.split('?')[0], rod = p === 'me/player/pause' ? 'me/player/play' : p;
+    if (!/next|previous/.test(p)) czk = czk.filter(function (x) { return x.rod !== rod || x.b && !b; }); czk.push({ m: m, sc: sc, b: b, po: po, rod: rod, p: p }); dalej();
+  }
+  function dalej() {
+    if (leci || !czk.length) return; leci = true; var x = czk.shift(), id = G.dev || Sp.sdkId, g = id && id === Sp.sdkId && Sp.gracz && Sp.gracz();
+    function kon(bl) { leci = false; cicho = zeg(); if (bl) { ocz = null; czk = []; } if (czk.length) dalej(); else { clearTimeout(pollT); pollT = setTimeout(poll, bl ? 200 : 700); } }
+    // ta karta gra sama: odtwarzacz slucha od razu, bez drogi przez internet
+    var me = g && !x.b && { 'me/player/play': 'resume', 'me/player/pause': 'pause', 'me/player/next': 'nextTrack', 'me/player/previous': 'previousTrack', 'me/player/seek': 'seek', 'me/player/volume': 'setVolume' }[x.p];
+    if (me) { var a = +(/=(\d+)/.exec(x.sc) || [])[1]; (me === 'seek' ? g.seek(a) : me === 'setVolume' ? g.setVolume(a / 100) : g[me]()).then(function () { kon(); if (x.po) x.po(); }, function () { kon(true); }); return; }
+    Sp.api(x.m, x.sc + (id ? (x.sc.indexOf('?') < 0 ? '?' : '&') + 'device_id=' + id : ''), x.b, function (j, st) {
+      if (st === 404 || !id && st >= 400) { kon(true); urzadzenia('Gdzie ma grać?', function (y) { G.dev = y; cmd(x.m, x.sc, x.b, x.po); }); return; }
+      var er = j && j.error || {}, pr = /premium/i.test((er.reason || '') + (er.message || ''));
+      if (st === 403) { if (pr) toast('Sterowanie wymaga Spotify Premium.'); else if (x.rod !== 'me/player/play' || x.b) toast('To urządzenie na to nie pozwala.'); } else if (st === 429) toast('Spotify prosi o chwilę przerwy.'); else if (!st) toast('Brak połączenia ze Spotify.'); else if (st < 300 && x.po) x.po();
+      kon(!(st >= 200 && st < 300));
     });
   }
-  function pauza() { wcisnij('gra'); var g = !G.gra; G.poz = teraz(); G.kiedy = zeg(); G.gra = g; przelicz(); rysujStan(); cmd('PUT', g ? 'me/player/play' : 'me/player/pause'); }
-  function przewin(ms) { ms = Math.max(0, Math.min(G.dl - 500, ms)); G.poz = ms; G.kiedy = zeg(); przelicz(); rysujStan(); cmd('PUT', 'me/player/seek?position_ms=' + Math.round(ms)); }
-  function skok(n) { wcisnij(n > 0 ? 'dal' : 'wst'); if (DEMO) { przewin(n > 0 ? 0 : 0); return; } if (n < 0 && teraz() > 4000) { przewin(0); return; } cmd('POST', n > 0 ? 'me/player/next' : 'me/player/previous'); }
+  function pauza() { wcisnij('gra'); var g = !G.gra; G.poz = teraz(); G.kiedy = zeg(); G.gra = g; przelicz(); rysujStan(); oczekuj({ gra: g }); cmd('PUT', g ? 'me/player/play' : 'me/player/pause'); }
+  // Przewijanie: ekran reaguje od razu, a do Spotify leci tylko miejsce, na ktorym sie skonczylo
+  var przT = 0;
+  function przewin(ms, czekaj) {
+    ms = Math.max(0, Math.min(G.dl - 500, ms)); G.poz = ms; G.kiedy = zeg(); if (czekaj) krok(); else { przelicz(); rysujStan(); } oczekuj({ poz: 1 }); clearTimeout(przT);
+    function wyslij() { if (czekaj) przelicz(); cmd('PUT', 'me/player/seek?position_ms=' + Math.round(teraz())); } if (czekaj) przT = setTimeout(wyslij, 450); else wyslij();
+  }
+  function skok(n) {
+    wcisnij(n > 0 ? 'dal' : 'wst'); clearTimeout(przT); if (DEMO) { przewin(0); return; } if (n < 0 && teraz() > 4000) { przewin(0); return; }
+    var t = n > 0 ? G.pow === 'track' ? null : kol.shift() : byly.pop(), st = G.t; if (t) { if (n < 0 && st) kol.unshift(st); ocz = null; oczekuj({ id: t.id, gra: true }); wst = n < 0; ustaw(t, 0, true); wst = false; } else if (st) { ocz = null; G.poz = 0; G.kiedy = zeg(); przelicz(); }
+    cmd('POST', n > 0 ? 'me/player/next' : 'me/player/previous');
+  }
+  function losowo() { wcisnij('los'); G.los = !G.los; kol = []; oczekuj({ los: G.los }); rysujStan(); cmd('PUT', 'me/player/shuffle?state=' + G.los); kolejka(); }
+  function powtarzaj() { wcisnij('pow'); G.pow = { off: 'context', context: 'track', track: 'off' }[G.pow]; oczekuj({ pow: G.pow }); rysujStan(); toast({ off: 'Bez powtarzania', context: 'Powtarzam wszystko', track: 'Powtarzam ten utwór' }[G.pow], 1500); cmd('PUT', 'me/player/repeat?state=' + G.pow); }
+  var glT = 0;
+  function glosn(n) { if (G.gl < 0) { toast('Głośność tego urządzenia zmienisz tylko na nim.'); return; } G.gl = Math.max(0, Math.min(100, Math.round((G.gl + n) / 5) * 5)); oczekuj({ gl: G.gl }); toast('Głośność ' + G.gl + '%', 1200); clearTimeout(glT); glT = setTimeout(function () { cmd('PUT', 'me/player/volume?volume_percent=' + G.gl); }, 250); }
 
   /* ================= teraz gra ================= */
   var np = { on: false }, N = {}, L = null, idx = -2, lnE = [], okno = 0, wyb = -1, wybT = 0, pop = 0;
   function budujNp() {
     N.r = el('div', 'np', A); N.t = [el('div', 'np-tlo', N.r), el('div', 'np-tlo', N.r)]; N.t.forEach(function (t) { t.c = [el('canvas', '', t), el('canvas', '', t), el('canvas', '', t)]; }); el('div', 'np-cien', N.r);
     var l = el('div', 'np-l', N.r); N.ok = el('div', 'np-ok', l); N.ty = el('div', 'np-t', l); N.ar = el('div', 'np-a', l); N.p = el('div', '', el('div', 'np-p', l)); var c = el('div', 'np-c', l); N.c1 = el('span', '', c); N.c2 = el('span', '', c); 
-    var g = el('div', 'np-g', l); N.g = {}; [['los', 'm', 'M17 3l5 4-5 4V8.2h-1.6c-1.2 0-2 .5-2.8 1.6l-4 5.6C7.500 17 6 17.800 4 17.800H2v-2.200h2c1.200 0 2-.5 2.800-1.600l4-5.600C11.900 6.800 13.400 6 15.400 6H17zM2 6h2c2 0 3.500.8 4.700 2.400l.3.4-1.400 1.900-.8-1.100C6 8.600 5.200 8.200 4 8.200H2zM17 13l5 4-5 4v-3h-1.600c-2 0-3.500-.8-4.600-2.400l-.3-.4 1.400-1.900.8 1.100c.7 1.100 1.500 1.600 2.700 1.600H17z'], ['wst', '', 'M12 5.800v12.400c0 .8-.9 1.300-1.600.8L1.700 12.800a1 1 0 0 1 0-1.600L10.400 5c.7-.5 1.600 0 1.600.8zM22.500 5.800v12.400c0 .8-.9 1.300-1.600.8l-8.700-6.200a1 1 0 0 1 0-1.600L20.900 5c.7-.5 1.600 0 1.600.8z'], ['gra', 's', ''], ['dal', '', 'M12 5.800v12.400c0 .8.9 1.300 1.600.8l8.700-6.200a1 1 0 0 0 0-1.600L13.600 5c-.7-.5-1.600 0-1.600.8zM1.500 5.800v12.400c0 .8.9 1.300 1.600.8l8.700-6.200a1 1 0 0 0 0-1.600L3.100 5c-.7-.5-1.600 0-1.600.8z'], ['pow', 'm', 'M7 5h10a5 5 0 0 1 5 5v1h-2.200v-1A2.800 2.800 0 0 0 17 7.200H7V10L2.500 6.100 7 2.200zM17 19H7a5 5 0 0 1-5-5v-1h2.200v1A2.800 2.800 0 0 0 7 16.800h10V14l4.500 3.900L17 21.800z']].forEach(function (x) { var b = el('div', x[1], g); b.innerHTML = '<svg viewBox="0 0 24 24"><path d="' + x[2] + '"/></svg>'; N.g[x[0]] = b; });
+    var g = el('div', 'np-g', l); N.g = {}; [['los', 'm', 'M17 3l5 4-5 4V8.2h-1.6c-1.2 0-2 .5-2.8 1.6l-4 5.6C7.500 17 6 17.800 4 17.800H2v-2.200h2c1.200 0 2-.5 2.800-1.600l4-5.600C11.900 6.800 13.400 6 15.400 6H17zM2 6h2c2 0 3.500.8 4.700 2.400l.3.4-1.400 1.900-.8-1.100C6 8.600 5.200 8.200 4 8.200H2zM17 13l5 4-5 4v-3h-1.600c-2 0-3.500-.8-4.600-2.400l-.3-.4 1.400-1.900.8 1.100c.7 1.100 1.500 1.600 2.700 1.600H17z'], ['wst', '', 'M12 5.800v12.400c0 .8-.9 1.300-1.600.8L1.700 12.800a1 1 0 0 1 0-1.600L10.400 5c.7-.5 1.600 0 1.600.8zM22.500 5.800v12.400c0 .8-.9 1.300-1.600.8l-8.700-6.200a1 1 0 0 1 0-1.600L20.900 5c.7-.5 1.600 0 1.600.8z'], ['gra', 's', ''], ['dal', '', 'M12 5.800v12.400c0 .8.9 1.300 1.600.8l8.700-6.200a1 1 0 0 0 0-1.600L13.600 5c-.7-.5-1.600 0-1.600.8zM1.500 5.800v12.400c0 .8.9 1.300 1.600.8l8.700-6.200a1 1 0 0 0 0-1.600L3.100 5c-.7-.5-1.600 0-1.600.8z'], ['pow', 'm', 'M7 5h10a5 5 0 0 1 5 5v1h-2.200v-1A2.800 2.800 0 0 0 17 7.200H7V10L2.500 6.100 7 2.200zM17 19H7a5 5 0 0 1-5-5v-1h2.200v1A2.800 2.800 0 0 0 7 16.800h10V14l4.500 3.900L17 21.800z'], ['opc', 'm', 'M5 9.800a2.200 2.200 0 1 0 0 4.400 2.200 2.200 0 0 0 0-4.400zM12 9.800a2.200 2.200 0 1 0 0 4.400 2.200 2.200 0 0 0 0-4.400zM19 9.800a2.200 2.200 0 1 0 0 4.400 2.200 2.200 0 0 0 0-4.400z']].forEach(function (x) { var b = el('div', x[1], g); b.innerHTML = '<svg viewBox="0 0 24 24"><path d="' + x[2] + '"/></svg>'; N.g[x[0]] = b; });
     N.d = el('div', 'np-d', l); N.ly = el('div', 'ly', N.r);
   }
   // Tlo z okladki: zmniejszamy ja do kilku plam i powiekszamy, wiec rozmycie nic nie kosztuje telewizora
@@ -70,7 +100,7 @@
     }; im.src = src;
   }
   function nowyUtwor() {
-    N.ok.style.backgroundImage = G.img ? 'url("' + G.img + '")' : ''; text(N.ty, G.tyt); text(N.ar, G.art); if (G.img2 || G.img) tlo(G.img2 || G.img); L = null; lnE = []; N.ly.textContent = ''; idx = -2; wyb = -1; pop = +ls('ks-pop-' + G.id) || 0; N.r.classList.remove('bez');
+    N.ok.style.backgroundImage = G.img ? 'url("' + G.img + '")' : ''; text(N.ty, G.tyt); text(N.ar, G.art); if (G.img2 || G.img) tlo(G.img2 || G.img); L = null; lnE = []; N.ly.textContent = ''; idx = -2; wyb = -1; if (S2.z === 'ly') S2.z = 'g'; pop = +ls('ks-pop-' + G.id) || 0; N.r.classList.remove('bez');
     if (!cfg.tekst) { N.r.classList.add('bez'); return; } var id = G.id; el('div', 'ly-brak', N.ly, 'Szukam tekstu…');
     if (DEMO) { tekst(Teksty.test.gotowe({ zrodlo: 'Demo', slowa: null, linie: Teksty.test.lrc(DEMOT) })); return; }
     Teksty.szukaj({ id: id, tytul: G.tyt, artysci: G.arty, czas: G.dl }, function (r, blad) { if (id === G.id) tekst(r, blad); });
@@ -104,10 +134,26 @@
   }
   function petla() { if (np.on && !d.hidden) { krok(); var t = teraz(); N.p.style.transform = 'scaleX(' + (G.dl ? t / G.dl : 0) + ')'; text(N.c1, czas(t)); text(N.c2, '-' + czas(G.dl - t)); if (DEMO && t >= G.dl - 300) przewin(0); } setTimeout(petla, G.gra ? 50 : 250); }
   var IKG = 'M6 3.600h4a.9.9 0 0 1 .9.9v15a.9.9 0 0 1-.9.9H6a.9.9 0 0 1-.9-.9v-15A.9.9 0 0 1 6 3.600zM14 3.600h4a.9.9 0 0 1 .9.9v15a.9.9 0 0 1-.9.9h-4a.9.9 0 0 1-.9-.9v-15a.9.9 0 0 1 .9-.9z', IKS = 'M6 4.300v15.400c0 1 1 1.600 1.900 1.100l13-7.700a1.300 1.300 0 0 0 0-2.200l-13-7.700C7 2.700 6 3.300 6 4.300z';
-  function wcisnij(k) { var b = N.g[k], c = b.className; b.className = c + ' wc'; setTimeout(function () { b.classList.remove('wc'); }, 140); }
-  function rysujStan() { var ik = G.gra ? IKG : IKS, p = N.g.gra.querySelector('path'); if (p.getAttribute('d') !== ik) p.setAttribute('d', ik); cls(N.g.los, 'm' + (G.los ? ' on' : '')); cls(N.g.pow, 'm' + (G.pow !== 'off' ? ' on' : '')); N.r.classList.toggle('pauza', !G.gra); text(N.d, [G.devN, G.zr].filter(Boolean).join('  ·  ')); if (!np.on) rysuj(); }
-  function pokaz(on) { np.on = on; N.r.classList.toggle('on', on); if (on) { bezR = 0; if (L) { wys(); uloz(idx); przelicz(); } } else rysuj(); }
-  function wybierz(n) { if (!L) { if (N.st && N.st.parentNode) { N.st.y = Math.max(0, N.st.y + n * w.innerHeight * .3); N.st.style.transform = 'translateY(' + -N.st.y + 'px)'; } return; } var i = wyb < 0 ? Math.max(0, idx) : wyb; do i += n; while (L[i] && L[i].kr); if (!L[i]) return; wyb = i; uloz(wyb, true); clearTimeout(wybT); wybT = setTimeout(function () { wyb = -1; uloz(idx); }, 4000); }
+  function wcisnij(k) { var b = N.g[k]; b.classList.add('wc'); setTimeout(function () { b.classList.remove('wc'); }, 140); }
+  function rysujStan() { var ik = G.gra ? IKG : IKS, p = N.g.gra.querySelector('path'); if (p.getAttribute('d') !== ik) p.setAttribute('d', ik); N.g.los.classList.toggle('on', G.los); N.g.pow.classList.toggle('on', G.pow !== 'off'); N.g.pow.classList.toggle('jeden', G.pow === 'track'); N.r.classList.toggle('pauza', !G.gra); text(N.d, [G.devN, G.zr].filter(Boolean).join('  ·  ')); if (!np.on) rysuj(); }
+  // Pilot w „Teraz gra”: rzad przyciskow, nad nim pasek, z prawej tekst
+  var GUZ = ['los', 'wst', 'gra', 'dal', 'pow', 'opc'], S2 = { z: 'g', i: 2 }, sT = 0;
+  function rysS(on) { GUZ.forEach(function (k, i) { N.g[k].classList.toggle('wyb', on && S2.z === 'g' && S2.i === i); }); N.p.parentNode.classList.toggle('wyb', on && S2.z === 'p'); }
+  function ster() { rysS(true); clearTimeout(sT); sT = setTimeout(spocz, 6000); }
+  function spocz() { clearTimeout(sT); S2.z = 'g'; S2.i = 2; rysS(false); }
+  function nacisnij(k) { if (k === 'gra') pauza(); else if (k === 'wst') skok(-1); else if (k === 'dal') skok(1); else if (k === 'los') losowo(); else if (k === 'pow') powtarzaj(); else ustawienia(); }
+  function npKlaw(c, e) {
+    var l = c === 37, p = c === 39, g = c === 38, dl = c === 40, txt = L || N.st && N.st.parentNode;
+    if (c === 32) { if (!e.repeat) pauza(); return; }
+    if (WST[c]) { if (S2.z === 'ly') { doPrz(); ster(); } else { pokaz(false); wczytaj(); } return; }
+    if (S2.z === 'ly') { if (g || dl) wybierz(g ? -1 : 1); else if (l) doPrz(); else if (c === 13 && wyb >= 0) { var t = L[wyb].t + pop; doPrz(); przewin(t); } ster(); return; }
+    if (S2.z === 'p') { if (l || p) { powt = e.repeat ? powt + 1 : 0; przewin(teraz() + (l ? -1 : 1) * (powt > 25 ? 15000 : powt > 8 ? 10000 : 5000), true); } else if (dl) S2.z = 'g'; else if (c === 13 && !e.repeat) pauza(); ster(); return; }
+    if (c === 13) { if (!e.repeat) { ster(); nacisnij(GUZ[S2.i]); } return; }
+    if (l) S2.i = Math.max(0, S2.i - 1); else if (p && S2.i < 5) S2.i++; else if (p && e.repeat) return; else if (g) S2.z = 'p'; else if ((dl || p) && txt) { S2.z = 'ly'; wybierz(0); } ster();
+  }
+  function doPrz() { S2.z = 'g'; S2.i = 2; clearTimeout(wybT); wyb = -1; uloz(idx); }
+  function pokaz(on) { spocz(); np.on = on; N.r.classList.toggle('on', on); if (on) { bezR = 0; if (L) { wys(); uloz(idx); przelicz(); } } else rysuj(); }
+  function wybierz(n) { if (!L) { if (N.st && N.st.parentNode) { N.st.y = Math.max(0, N.st.y + n * w.innerHeight * .3); N.st.style.transform = 'translateY(' + -N.st.y + 'px)'; } return; } var i = wyb < 0 ? Math.max(0, idx) : wyb; if (n || L[i] && L[i].kr) do i += n || 1; while (L[i] && L[i].kr); if (!L[i]) return; wyb = i; uloz(wyb, true); clearTimeout(wybT); wybT = setTimeout(function () { wyb = -1; if (S2.z === 'ly') spocz(); uloz(idx); }, 6000); }
 
   /* ================= start i szukanie ================= */
   var BR = ['abcdefghi', 'jklmnopqr', 'stuvwxyz0', 'ąćęłńóśźż'], BN = ['123456789', "0_-.,:!?&", "'+@#%()/*", '$€=;~^<>|'], FN = ['Spacja', 'Usuń', 'Wyczyść', '123'];
@@ -118,7 +164,7 @@
     n.kf = el('div', 'kf', n.r); var f = el('div', 'kf-field', n.kf); el('div', 'kf-lupa', f); n.tx = el('div', 'kf-tx', f); var ks = el('div', 'kf-keys', n.kf); n.k = [0, 1, 2, 3].map(function () { var r = el('div', 'kf-row', ks), a = []; for (var j = 0; j < 9; j++) a.push(el('div', 'kf-k', r)); return a; }); var fr = el('div', 'kf-row', ks); n.k.push(FN.map(function (x) { return el('div', 'kf-k kf-w', fr, x); })); n.hi = el('div', 'kf-hint', n.kf);
     n.lo = el('div', 'kl-low', n.r); n.rt = el('div', 'kl-rt', n.lo); n.cs = el('div', 'kl-cards', n.lo); for (var j = 0; j < 9; j++) { var c = el('div', 'kl-card', n.cs); c.b = el('div', 'kl-box', c); c.im = el('img', '', c.b); c.im.onload = function () { this.style.opacity = 1; }; c.t = el('div', 'kl-t', c); c.s = el('div', 'kl-s', c); kart.push(c); } n.nx = el('div', 'kl-next', n.lo); n.nav = el('div', 'kl-nav-in', el('div', 'kl-nav', n.r));
   }
-  function utw(t, kon) { return t && t.id && { uri: t.uri, kon: kon, t: t.name, s: kto(t.artists), i: obr(t.album && t.album.images, 300), d: obr(t.album && t.album.images, 600), typ: 'Utwór' }; }
+  function utw(t, kon) { return t && t.id && { uri: t.uri, kon: kon, t: t.name, s: kto(t.artists), i: obr(t.album && t.album.images, 300), d: obr(t.album && t.album.images, 600), typ: 'Utwór', r: t }; }
   function zb(a, typ) { return a && a.uri && { uri: a.uri, t: a.name, s: a.artists ? kto(a.artists) : a.owner ? a.owner.display_name || '' : '', i: obr(a.images, 300), d: obr(a.images, 600), typ: typ }; }
   function bezP(l) { var j = {}; return l.filter(function (x) { if (!x || j[x.uri]) return false; return j[x.uri] = 1; }); }
   function wczytaj() {
@@ -144,7 +190,7 @@
   }
   function graj(it, R) {
     if (DEMO) { pokaz(true); return; } var b; if (/:track:/.test(it.uri)) { if (it.kon) b = { context_uri: it.kon, offset: { uri: it.uri } }; else b = { uris: R.k.slice(R.k.indexOf(it)).concat(R.k.slice(0, R.k.indexOf(it))).map(function (x) { return x.uri; }) }; } else b = { context_uri: it.uri };
-    toast('Włączam: ' + it.t, 2000); cmd('PUT', 'me/player/play', b, function () { setTimeout(function () { pokaz(true); }, 500); });
+    kol = []; ocz = null; if (it.r) { oczekuj({ id: it.r.id, gra: true }); ustaw(it.r, 0, true); pokaz(true); } else toast('Włączam: ' + it.t, 2000); cmd('PUT', 'me/player/play', b, function () { if (!it.r) setTimeout(function () { pokaz(true); }, 900); });
   }
   function ok() {
     if (strefa === 'nav') { var x = NAV()[navI][0]; if (x === 'np') pokaz(true); else if (x === 'dev') urzadzenia('Gdzie ma grać?', przenies); else if (x === 'ust') ustawienia(); else if (x === 'kadr') location.href = back; else { str = x; strefa = 'karty'; if (x === 'start') wczytaj(); else F.z = 'kl'; rysuj(); } return; }
@@ -154,7 +200,8 @@
   function klawisz(c, e) {
     var P = PG[str], R = rz(), l = c === 37, p = c === 39, g = c === 38, dl = c === 40, B = WST[c], fi = str === 'szukaj', nv = NAV();
     if (fi && strefa === 'karty' && e.key && e.key.length === 1) { F.q += e.key.toLowerCase(); szukaj(); return; } if (fi && c === 8 && F.q && F.z === 'kl') { F.q = F.q.slice(0, -1); szukaj(); return; }
-    if (B) { if (fi && F.z !== 'kl') F.z = 'kl'; else if (fi) str = 'start'; else if (G.id && G.gra) { pokaz(true); return; } else { wyjscie(); return; } strefa = 'karty'; rysuj(); return; }
+    if (c === 32 && G.id) { pauza(); return; }
+    if (B) { if (fi && F.z !== 'kl') F.z = 'kl'; else if (fi) str = 'start'; else if (P.r) P.r = 0; else { wyjscie(); return; } strefa = 'karty'; rysuj(); return; }
     function doNav() { strefa = 'nav'; nv.forEach(function (x, i) { if (x[0] === str) navI = i; }); }
     if (strefa === 'nav') { if (l) navI = Math.max(0, navI - 1); else if (p) navI = Math.min(nv.length - 1, navI + 1); else if (dl && (R || fi)) strefa = 'karty'; rysuj(); return; }
     if (fi && F.z === 'kl') { if (l) F.c = Math.max(0, F.c - 1); else if (p) F.c = Math.min(n.k[F.r].length - 1, F.c + 1); else if (g) { if (!F.r) doNav(); else { if (F.r === 4) F.c = Math.min(8, F.c * 2); F.r--; } } else if (dl) { if (F.r < 4) { F.r++; if (F.r === 4) F.c = Math.min(3, F.c >> 1); } else if (R) F.z = 'kr'; } rysuj(); return; }
@@ -176,7 +223,7 @@
   function odn() { var s = G.id; G.id = ''; G.id = s; if (s) nowyUtwor(); }
   function ustawienia() {
     lista(np.on ? 'Odtwarzanie' : 'Ustawienia', function () {
-      var l = []; if (G.id) l.push({ t: 'Losowo', v: G.los ? 'Tak' : 'Nie', f: function () { G.los = !G.los; cmd('PUT', 'me/player/shuffle?state=' + G.los); } }, { t: 'Powtarzanie', v: { off: 'Nie', context: 'Wszystko', track: 'Utwór' }[G.pow], f: function () { G.pow = { off: 'context', context: 'track', track: 'off' }[G.pow]; cmd('PUT', 'me/player/repeat?state=' + G.pow); } });
+      var l = []; if (G.id) l.push({ t: 'Losowo', v: G.los ? 'Tak' : 'Nie', f: losowo }, { t: 'Powtarzanie', v: { off: 'Nie', context: 'Wszystko', track: 'Utwór' }[G.pow], f: powtarzaj }); if (G.id && G.gl >= 0) l.unshift({ t: 'Głośność', v: '‹ ' + G.gl + '% ›', f: function (k) { glosn(k ? k * 5 : G.gl >= 100 ? -90 : 10); } });
       l.push({ t: 'Gdzie gra', v: G.devN, f: function () { urzadzenia('Gdzie ma grać?', przenies); } }, { t: 'Tekst piosenki', v: cfg.tekst ? 'Tak' : 'Nie', f: tn('tekst', odn) });
       if (L) l.push({ t: 'Przesuń tekst', v: (pop > 0 ? '+' : '') + (pop / 1000).toFixed(1).replace('.', ',') + ' s', f: function (k) { pop = Math.max(-5000, Math.min(5000, pop + (k || 1) * 100)); ls('ks-pop-' + G.id, pop); przelicz(); } });
       l.push({ t: 'Tłumaczenie', v: cfg.tl ? 'Jeśli jest' : 'Nie', f: tn('tl', odn) }, { t: 'Efekty', v: cfg.fx ? 'Pełne' : 'Lekkie', f: tn('fx') }); if (!DEMO) l.push({ t: 'Wyloguj', f: function () { zamknij(); Sp.wyloguj(); } }); return l;
@@ -184,19 +231,14 @@
   }
 
   /* ================= pilot ================= */
-  var WST = { 8: 1, 27: 1, 461: 1, 10009: 1 }, powt = 0, dol = 0, trz = false;
+  var WST = { 8: 1, 27: 1, 461: 1, 10009: 1 }, powt = 0;
   function jedz(e) { if (e.ctrlKey || e.metaKey || e.altKey || e.keyCode > 111 && e.keyCode < 124) return; e.preventDefault(); e.stopPropagation(); }
   d.addEventListener('keydown', function (e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return; H.classList.remove('mysz'); var c = e.keyCode; Sp.dotyk(); bezR = Date.now(); jedz(e);
-    if (c === 13) { powt = e.repeat ? powt + 1 : 0; dol = 13; if (powt === 5 && !O && !lg.on) { trz = true; ustawienia(); } return; } if (c === 406 || c === 405) { if (O) zamknij(); else if (!lg.on) ustawienia(); return; }
-    if (O) { var l = O.poz(); if (c === 38) O.i = (O.i + l.length - 1) % l.length; else if (c === 40) O.i = (O.i + 1) % l.length; else if ((c === 37 || c === 39) && l[O.i].v) l[O.i].f(c === 37 ? -1 : 1); else if (WST[c]) { zamknij(); return; } if (O) O.rys(); return; }
-    if (lg.on) { lgKlaw(c, e); return; } if (c === 179 || c === 10252) { pauza(); return; } if (c === 415 && !G.gra || c === 19 && G.gra || c === 413 && G.gra) { pauza(); return; } if (c === 417 || c === 176 || c === 425) { skok(1); return; } if (c === 412 || c === 177 || c === 424) { skok(-1); return; }
-    if (np.on) { if (c === 37 || c === 39) { powt = e.repeat ? powt + 1 : 0; dol = c; if (powt && powt % 3 === 0) { trz = true; przewin(teraz() + (c === 37 ? -5000 : 5000)); } } else if (c === 38 || c === 40) wybierz(c === 38 ? -1 : 1); else if (c === 32) pauza(); else if (WST[c]) { if (wyb >= 0) { wyb = -1; uloz(idx); } else { pokaz(false); wczytaj(); } } return; }
-    klawisz(c, e);
-  }, true);
-  d.addEventListener('keyup', function (e) {
-    var c = e.keyCode; if (c !== dol) return; dol = 0; powt = 0; jedz(e); if (trz) { trz = false; return; }
-    if (c === 13) { if (O) { var x = O.poz()[O.i], o = O; if (x) x.f(); if (O === o) O.rys(); } else if (lg.on) lgOk(); else if (np.on) { if (wyb >= 0) { var t = L[wyb].t + pop; wyb = -1; przewin(t); uloz(idx); } else pauza(); } else ok(); } else if (np.on && !O) skok(c === 37 ? -1 : 1);
+    if (c === 406 || c === 405) { if (e.repeat) return; if (O) zamknij(); else if (!lg.on) ustawienia(); return; }
+    if (O) { var l = O.poz(); if (c === 38) O.i = (O.i + l.length - 1) % l.length; else if (c === 40) O.i = (O.i + 1) % l.length; else if ((c === 37 || c === 39) && l[O.i].v) l[O.i].f(c === 37 ? -1 : 1); else if (WST[c]) { zamknij(); if (np.on) ster(); return; } else if (c === 13 && !e.repeat) { var x = l[O.i], o = O; if (x) x.f(); if (O !== o) return; } if (O) O.rys(); return; }
+    if (lg.on) { if (c === 13) { if (!e.repeat) lgOk(); } else lgKlaw(c, e); return; } if (c === 179 || c === 10252) { pauza(); return; } if (c === 415 && !G.gra || c === 19 && G.gra || c === 413 && G.gra) { pauza(); return; } if (c === 417 || c === 176 || c === 425) { skok(1); return; } if (c === 412 || c === 177 || c === 424) { skok(-1); return; }
+    if (np.on) npKlaw(c, e); else if (c === 13) { if (!e.repeat || str === 'szukaj' && F.z === 'kl' && F.r === 4 && F.c === 1) ok(); } else klawisz(c, e);
   }, true);
   setInterval(function () { if (!np.on && !O && !lg.on && G.gra && !d.hidden && str === 'start' && Date.now() - bezR > 45000) pokaz(true); }, 5000);
 
@@ -244,8 +286,7 @@
     if (O) { if ((x = ktory(t, 'ok-p'))) { var o = O, z; O.i = nr(x) - 1; z = O.poz()[O.i]; if (z) z.f(); if (O === o) O.rys(); } else if (!ktory(t, 'ok-l')) zamknij(); return; }
     if (lg.on) { if ((x = ktory(t, 'kl-btn'))) { lg.i = nr(x); lgOk(); } return; }
     if (np.on) {
-      for (i in N.g) if (N.g[i].contains(t)) { if (i === 'gra') pauza(); else if (i === 'wst') skok(-1); else if (i === 'dal') skok(1); else if (i === 'los') { G.los = !G.los; rysujStan(); cmd('PUT', 'me/player/shuffle?state=' + G.los); } else { G.pow = { off: 'context', context: 'track', track: 'off' }[G.pow]; rysujStan(); cmd('PUT', 'me/player/repeat?state=' + G.pow); } return; }
-      if ((x = ktory(t, 'np-p'))) { var b = x.getBoundingClientRect(); przewin((e.clientX - b.left) / b.width * G.dl); return; } if (N.ok === t) { pauza(); return; }
+      for (i in N.g) if (N.g[i].contains(t)) { nacisnij(i); return; } if (ktory(t, 'np-p')) return; if (N.ok === t) { pauza(); return; }
       if (L && (x = ktory(t, 'ln')) && (i = lnE.indexOf(x)) >= 0 && !L[i].kr) { clearTimeout(wybT); wyb = -1; przewin(L[i].t + pop); uloz(idx); } return;
     }
     if (t.k && t.parentNode === n.str) { strefa = 'karty'; if (str === 'szukaj') F.z = 'kr'; klawisz(t.k, {}); return; }
@@ -254,10 +295,15 @@
     if ((x = ktory(t, 'kl-card'))) { var R = rz(); i = (R.off || 0) + kart.indexOf(x); if (R.k[i]) { strefa = 'karty'; F.z = 'kr'; R.c = i; rysuj(); graj(R.k[i], R); } return; }
     if (t === n.nx) { strefa = 'karty'; klawisz(40, {}); return; } if (PG.start.bl && str === 'start') wczytaj();
   });
+  // pasek: klikniecie albo przeciagniecie
+  var ciag = false; function zPaska(e, kon) { var b = N.p.parentNode.getBoundingClientRect(), t = Math.max(0, Math.min(1, (e.clientX - b.left) / b.width)) * G.dl; if (kon) przewin(t); else { G.poz = t; G.kiedy = zeg(); krok(); } }
+  d.addEventListener('mousedown', function (e) { if (np.on && !O && !e.button && ktory(e.target, 'np-p')) { ciag = true; e.preventDefault(); oczekuj({ poz: 1 }); zPaska(e); } });
+  w.addEventListener('mousemove', function (e) { if (ciag) { oczekuj({ poz: 1 }); zPaska(e); } });
+  w.addEventListener('mouseup', function (e) { if (ciag) { ciag = false; zPaska(e, true); } });
   d.addEventListener('contextmenu', function (e) { e.preventDefault(); wroc(); });
   d.addEventListener('wheel', function (e) {
-    var t = Date.now(), v = Math.abs(e.deltaX) > Math.abs(e.deltaY), k = v ? e.deltaX : e.deltaY; if (Math.abs(k) < 4 || t - kolo < (np.on ? 60 : 170) || lg.on || O) return; kolo = t; bezR = t;
-    if (np.on) { if (!v) wybierz(k > 0 ? 1 : -1); return; } if (strefa === 'nav') strefa = 'karty'; var P = PG[str]; if (v) { if (str === 'szukaj') F.z = 'kr'; klawisz(k > 0 ? 39 : 37, {}); } else if (k > 0) { if (str === 'szukaj') F.z = 'kr'; klawisz(40, {}); } else if (P.r) klawisz(38, {});
+    var t = Date.now(), v = Math.abs(e.deltaX) > Math.abs(e.deltaY), k = v ? e.deltaX : e.deltaY; if (Math.abs(k) < 4 || t - kolo < (np.on ? 110 : 170) || lg.on || O) return; kolo = t; bezR = t;
+    if (np.on) { if (v) return; if (ktory(e.target, 'np-l')) glosn(k > 0 ? -5 : 5); else wybierz(k > 0 ? 1 : -1); return; } if (strefa === 'nav') strefa = 'karty'; var P = PG[str]; if (v) { if (str === 'szukaj') F.z = 'kr'; klawisz(k > 0 ? 39 : 37, {}); } else if (k > 0) { if (str === 'szukaj') F.z = 'kr'; klawisz(40, {}); } else if (P.r) klawisz(38, {});
   }, { passive: true });
   petla(); w.addEventListener('resize', function () { odNowa(); });
   // Czcionka wczytuje sie przy pierwszym tekscie i zmienia wysokosci linijek

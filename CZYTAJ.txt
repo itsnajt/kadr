@@ -35,7 +35,8 @@ SPOTIFY
    W Kadrze: menu po lewej > Spotify. Pokaz bez konta: https://itsnajt.github.io/kadr/spotify/?demo
    Logowanie: zeskanuj QR z telewizora. Za pierwszym razem zaloz Client ID na developer.spotify.com (konto Premium),
    Redirect URI: https://itsnajt.github.io/kadr/spotify/telefon.html
-   OK pauza, lewo/prawo utwor (przytrzymaj: przewijanie), gora/dol wybor linijki i OK, przytrzymaj OK: menu
+   OK pauza, lewo/prawo wybor przycisku, gora: pasek (lewo/prawo przewija), dol: tekst (gora/dol linijka, OK skok)
+   Ostatni przycisk (trzy kropki) albo niebieski: glosnosc, urzadzenie, ustawienia
    Teksty: AMLL TTML DB i LRCLIB
 
 PILOT W ODTWARZACZU

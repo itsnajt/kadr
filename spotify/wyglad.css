@@ -146,3 +146,8 @@ html,body{margin:0;height:100%;background:#0a0d13;color:#fff;font-family:KadrF,A
 .kl-pusto .kl-str{display:none}
 .pc .ok-p,.pc .np-g div,.pc .np-p,.pc .np-ok,.pc .ln{cursor:pointer}.pc .np-p{overflow:visible;position:relative}.pc .np-p::before{content:"";position:absolute;left:0;right:0;top:-.8vw;bottom:-.8vw}html.pc:not(.mysz) .np.on{cursor:none}
 .ms-op{display:none}.np.on~.ms .ms-op{display:inline-block}
+/* ---- przyciski „Teraz gra”: wybrany ma biale kolko ---- */
+.np-g{height:4vw;margin-left:-.6vw;margin-right:-.6vw}.np-g div{position:relative;display:flex;align-items:center;justify-content:center;width:4vw;height:4vw;border-radius:50%;transition:background .15s}.np-g svg{width:2.4vw;height:2.4vw}.np-g .s svg{width:2.9vw;height:2.9vw}
+.np-g .wyb,.pc .np-g div:hover{background:rgba(255,255,255,.16)}.np-g .wyb{background:#fff!important}.np-g .wyb svg{fill:#0a0d13;opacity:1!important}
+.np-g .on::after{content:"";position:absolute;bottom:.35vw;left:50%;width:.3vw;height:.3vw;margin-left:-.15vw;border-radius:50%;background:#fff}.np-g .on.wyb::after{background:#0a0d13}.np-g .jeden::after{content:"1";bottom:.1vw;width:auto;height:auto;margin:0;left:60%;font-size:.8vw;font-weight:700;background:none!important}.np-g .jeden.wyb::after{color:#0a0d13}
+.np-p{transition:box-shadow .15s}.np-p.wyb{box-shadow:0 0 0 .22vw rgba(0,0,0,.25),0 0 0 .42vw #fff}

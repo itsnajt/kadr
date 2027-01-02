@@ -64,5 +64,6 @@
     };
     var s = document.createElement('script'); s.src = 'https://sdk.scdn.co/spotify-player.js'; s.onerror = function () { S.sdk = 'nie'; S.czemu = 'nie udało się wczytać odtwarzacza'; zmiana(); }; document.head.appendChild(s);
   };
+  S.gracz = function () { return S.sdk === 'tak' ? gracz : null; };
   S.dotyk = function () { if (gracz && gracz.activateElement) try { gracz.activateElement(); } catch (e) {} };
 })(window);
