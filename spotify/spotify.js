@@ -3,7 +3,7 @@
 (function (w) {
   'use strict';
   var SC = 'streaming user-read-email user-read-private user-read-playback-state user-modify-playback-state user-read-currently-playing user-read-recently-played user-top-read user-library-read playlist-read-private playlist-read-collaborative';
-  var DOM = location.origin + location.pathname.replace(/[^\/]*$/, ''), RED = DOM + 'telefon.html', P = 'https://ntfy.sh/';
+  var DOM = location.origin + location.pathname.replace(/[^\/]*$/, ''), RED = DOM + 'telefon.html';
   function get(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
   function set(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   var pc = /Windows|Macintosh|CrOS|X11; Linux x86_64/.test(navigator.userAgent) && !/vidaa|hisense|smart-?tv/i.test(navigator.userAgent);
@@ -37,20 +37,19 @@
   /* ---- logowanie ---- */
   function skrot(v, cb) { crypto.subtle.digest('SHA-256', new Uint8Array(v.split('').map(function (c) { return c.charCodeAt(0); }))).then(function (h) { cb(b64(h)); }); }
   S.adres = function (cid, ch, st) { return 'https://accounts.spotify.com/authorize?' + form({ client_id: cid, response_type: 'code', redirect_uri: RED, code_challenge_method: 'S256', code_challenge: ch, state: st, scope: SC }); };
-  S.paruj = function (qr, wynik) { // telefon: QR -> logowanie -> kod wraca przez ntfy.sh
-    var v = los(48), tu = null, temat = 'kadr-' + los(18).replace(/[-_]/g, 'x'), es = null, koniec = false;
+  S.paruj = function (qr, wynik) { // telefon: QR -> logowanie -> kod wraca zaszyfrowany przez most.js
+    var v = los(48), tu = null, s = los(32), temat = 'kadr-' + los(18).replace(/[-_]/g, 'x'), es = null, koniec = false;
     skrot(v, function (ch) {
-      if (koniec) return; qr(RED + '#p=' + temat + '&c=' + ch); es = new EventSource(P + temat + '/sse?since=10m');
+      if (koniec) return; qr(RED + '#p=' + temat + '&c=' + ch + '&s=' + s); es = w.Most.polacz(temat, function (x) { w.Most.odszyfruj(s, x, function (t) { var j; try { j = JSON.parse(t); } catch (e) { return; } mam(j); }); });
       function mam(j) {
         if (koniec || !j || !/^[0-9a-f]{32}$/.test(j.cid || '') || !j.kod) return;
-        koniec = true; es.close(); w.removeEventListener('storage', tu); token({ grant_type: 'authorization_code', code: j.kod, redirect_uri: RED, client_id: j.cid, code_verifier: v }, wynik);
+        koniec = true; es.wyslij(temat, '', 1); es.wyslij(temat + '-ok', '1'); setTimeout(es.koniec, 1500); w.removeEventListener('storage', tu); token({ grant_type: 'authorization_code', code: j.kod, redirect_uri: RED, client_id: j.cid, code_verifier: v }, wynik);
       }
-      es.onmessage = function (e) { var j; try { j = JSON.parse(JSON.parse(e.data).message); } catch (x) { return; } mam(j); };
       // logowanie na tym samym komputerze: kod przychodzi z sasiedniej karty, bez zadnego serwera
       tu = function (e) { if (e.key !== 'ks-kod' || !e.newValue) return; var j = get('ks-kod'); if (!j || j.p !== temat) return; set('ks-kod', null); mam(j); };
       w.addEventListener('storage', tu);
     });
-    return function () { koniec = true; if (es) es.close(); if (tu) w.removeEventListener('storage', tu); };
+    return function () { koniec = true; if (es) es.koniec(); if (tu) w.removeEventListener('storage', tu); };
   };
   /* ---- granie na tym telewizorze ---- */
   var gracz = null;
