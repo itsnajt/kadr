@@ -23,10 +23,10 @@
   function ustaw(t, poz, gra, at) {
     var nowy = t && t.id !== G.id, roz = Math.abs(poz - teraz()), zm = gra !== G.gra;
     if (nowy && G.t && !wst) { byly.push(G.t); byly = byly.slice(-20); } if (t) { G.t = t; G.id = t.id || t.uri; G.uri = t.uri; G.tyt = t.name; G.art = kto(t.artists) || t.show && t.show.name || ''; G.arty = (t.artists || []).map(function (a) { return a.name; }); G.dl = t.duration_ms; G.img = obr(t.album && t.album.images || t.images, 300); G.img2 = obr(t.album && t.album.images || t.images, 60); }
-    if (nowy || zm || roz > 350) { G.poz = poz; G.kiedy = at || zeg(); G.gra = gra; if (!nowy) przelicz(); }
+    if (nowy || zm || roz > 350) { G.poz = poz; G.kiedy = at || zeg(); G.gra = gra; if (!nowy) { skacz = roz > 2500; if (skacz && wyb >= 0) { clearTimeout(wybT); wyb = -1; if (S2.z === 'ly') S2.z = 'g'; uloz(idx); } przelicz(); skacz = false; } }
     if (nowy) { if (kol[0] && kol[0].id === t.id) kol.shift(); nowyUtwor(); if (kol.length < 3 || !ocz) kolejka(); } rysujStan();
   }
-  var pollT = 0, cicho = 0, ocz = null, kol = [], byly = [], kolT = 0;
+  var zwolnij = 0, skacz = false, pollT = 0, cicho = 0, ocz = null, kol = [], byly = [], kolT = 0;
   function oczekuj(o) { ocz = ocz || {}; for (var k in o) ocz[k] = o[k]; ocz.do = zeg() + 4000; }
   function zgodne(j) { return !(ocz.id && j.item.id !== ocz.id || ocz.gra !== undefined && j.is_playing !== ocz.gra || ocz.los !== undefined && j.shuffle_state !== ocz.los || ocz.pow !== undefined && j.repeat_state !== ocz.pow || ocz.poz && Math.abs(j.progress_ms - teraz()) > 2500 || ocz.gl !== undefined && j.device && Math.abs(j.device.volume_percent - ocz.gl) > 3); }
   // Nastepne utwory bierzemy z wyprzedzeniem, wiec „dalej” zmienia ekran od razu
@@ -34,7 +34,7 @@
   function poll() {
     clearTimeout(pollT); if (DEMO || !Sp.zalogowany() || d.hidden) { pollT = setTimeout(poll, 3000); return; }
     var t0 = zeg(); Sp.api('GET', 'me/player?additional_types=track,episode', null, function (j, st) {
-      var t1 = zeg(), zost = G.gra ? G.dl - teraz() : 1e9; pollT = setTimeout(poll, Math.max(700, Math.min(np.on ? 4000 : 7000, zost + 400))); if (t0 < cicho) return;
+      var t1 = zeg(), zost = G.gra ? G.dl - teraz() : 1e9; pollT = setTimeout(poll, Math.max(700, Math.min(Date.now() < zwolnij ? 6000 : np.on ? 1500 : 5000, zost + 400))); if (st === 429) zwolnij = Date.now() + 120000; if (t0 < cicho) return;
       if (ocz && st === 200 && j && j.item) { if (zeg() < ocz.do && !zgodne(j)) { clearTimeout(pollT); pollT = setTimeout(poll, 900); return; } ocz = null; } else if (ocz && zeg() < ocz.do) return;
       if (st === 204 || st === 200 && (!j || !j.item)) { if (j && j.device) { G.dev = j.device.id; G.devN = j.device.name; } if (G.gra) { G.gra = false; przelicz(); rysujStan(); } return; } if (st !== 200) return;
       G.dev = j.device && j.device.id || ''; G.devN = j.device && j.device.name || ''; G.los = j.shuffle_state; G.pow = j.repeat_state; G.gl = j.device && j.device.supports_volume !== false && j.device.volume_percent != null ? j.device.volume_percent : -1; if (G.dev && G.dev === Sp.sdkId) { rysujStan(); return; }
@@ -125,7 +125,7 @@
     var c = lnE[Math.max(0, cel)]; if (!c) return; var sr = przegl ? w.innerHeight * .44 - c.h / 2 : w.innerHeight * .3, vh = w.innerHeight; cls(N.ly, 'ly' + (przegl ? ' przegl' : ''));
     lnE.forEach(function (e, i) {
       var y = e.y - c.y + sr, r = i - cel, a = Math.abs(r), vis = y > -e.h - vh * .5 && y < vh * 1.4; cls(e, 'ln' + (i === idx ? ' on' : '') + (a && !przegl ? ' d' + Math.min(5, a) : '') + (przegl && i === cel ? ' wyb' : '') + (r < 0 ? ' po' : '') + (vis ? '' : ' ukryta'));
-      e.style.transitionDelay = cfg.fx && vis && !przegl && r > 0 ? Math.min(r, 7) * 52 + 'ms' : ''; e.style.transform = 'translate3d(0,' + Math.round(y) + 'px,0)';
+      e.style.transitionDelay = cfg.fx && vis && !przegl && !skacz && r > 0 ? Math.min(r, 7) * 52 + 'ms' : ''; e.style.transform = 'translate3d(0,' + Math.round(y) + 'px,0)';
     });
   }
   function krok() {
@@ -147,10 +147,11 @@
     if (c === 32) { if (!e.repeat) pauza(); return; }
     if (WST[c]) { if (S2.z === 'ly') { doPrz(); ster(); } else { pokaz(false); wczytaj(); } return; }
     if (S2.z === 'ly') { if (g || dl) wybierz(g ? -1 : 1); else if (l) doPrz(); else if (c === 13 && wyb >= 0) { var t = L[wyb].t + pop; doPrz(); przewin(t); } ster(); return; }
-    if (S2.z === 'p') { if (l || p) { powt = e.repeat ? powt + 1 : 0; przewin(teraz() + (l ? -1 : 1) * (powt > 25 ? 15000 : powt > 8 ? 10000 : 5000), true); } else if (dl) S2.z = 'g'; else if (c === 13 && !e.repeat) pauza(); ster(); return; }
+    if (S2.z === 'p') { if (l || p) { powt = e.repeat ? powt + 1 : 0; przewin(teraz() + (l ? -1 : 1) * (powt > 25 ? 15000 : powt > 8 ? 10000 : 5000), true); } else if (dl) S2.z = 'g'; else if (g) { if (!e.repeat) doMenu(); return; } else if (c === 13 && !e.repeat) pauza(); ster(); return; }
     if (c === 13) { if (!e.repeat) { ster(); nacisnij(GUZ[S2.i]); } return; }
-    if (l) S2.i = Math.max(0, S2.i - 1); else if (p && S2.i < 5) S2.i++; else if (p && e.repeat) return; else if (g) S2.z = 'p'; else if ((dl || p) && txt) { S2.z = 'ly'; wybierz(0); } ster();
+    if (l) S2.i = Math.max(0, S2.i - 1); else if (p && S2.i < 5) S2.i++; else if (p && e.repeat) return; else if (g) { powt = 0; S2.z = 'p'; } else if ((dl || p) && txt) { S2.z = 'ly'; wybierz(0); } ster();
   }
+  function doMenu() { pokaz(false); strefa = 'nav'; NAV().forEach(function (x, i) { if (x[0] === 'np') navI = i; }); wczytaj(); rysuj(); }
   function doPrz() { S2.z = 'g'; S2.i = 2; clearTimeout(wybT); wyb = -1; uloz(idx); }
   function pokaz(on) { spocz(); np.on = on; N.r.classList.toggle('on', on); if (on) { bezR = 0; if (L) { wys(); uloz(idx); przelicz(); } } else rysuj(); }
   function wybierz(n) { if (!L) { if (N.st && N.st.parentNode) { N.st.y = Math.max(0, N.st.y + n * w.innerHeight * .3); N.st.style.transform = 'translateY(' + -N.st.y + 'px)'; } return; } var i = wyb < 0 ? Math.max(0, idx) : wyb; if (n || L[i] && L[i].kr) do i += n || 1; while (L[i] && L[i].kr); if (!L[i]) return; wyb = i; uloz(wyb, true); clearTimeout(wybT); wybT = setTimeout(function () { wyb = -1; if (S2.z === 'ly') spocz(); uloz(idx); }, 6000); }
